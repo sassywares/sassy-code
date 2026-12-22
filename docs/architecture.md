@@ -67,7 +67,7 @@ reached as `panel.main.<name>`.
 |---|---|---|
 | `__init__.py` | 40 | Facade: wildcard re-exports of every non-app module, plus a few leading-underscore names tests read. Reads only. |
 | `__main__.py` | 3 | `from panel.main import main; raise SystemExit(main())`. |
-| `main.py` | 741 | `App` (`setup`, `run`, `dispatch_key`, `refresh`, `draw`, `teardown`, `set_tier`), `main_curses`/`_main_curses` (the curses wrapper seam and event loop), `list_lines`, `main()` and its argparse. |
+| `main.py` | 736 | `App` (`setup`, `run`, `dispatch_key`, `refresh`, `draw`, `teardown`, `set_tier`), `main_curses`/`_main_curses` (the curses wrapper seam and event loop), `list_lines`, `main()` and its argparse. |
 | `core.py` | 349 | Constants (stores, state filenames, limits, columns, `STATUS`, `HARNESS`, mouse masks, `MOVE_*`, `REAP_GRACE`, `LEGACY_STATE_FILE`), the five dataclasses, time/text/width helpers, `rel_time`, `_infer_status`, and in-memory attention (`mark_attention`, `clear_attention`, `attention_active`). |
 | `keymap.py` | 221 | The one binding table (`Row(scope, keys, action, footer, menu, also, listed)`, `ROWS`), `scope_for_row`, `footer_for_scope`, `footer_items`, `menu_rows`, `listed_rows`. `also` holds a hidden alias and a `menu=False`/`listed=False` row stays wired. |
 | `parsers.py` | 488 | Claude transcript helpers and task-run tracking, `parse_pi_session`, `parse_claude_session`, `parse_session`, and `write_title` (the native title append a rename writes). |
@@ -80,7 +80,7 @@ reached as `panel.main.<name>`.
 | `trash.py` | 729 | The delete preflight (`busy_reason`), the `SIGTERM`-only stop, trash load/prune/purge, `delete_session`, the `delete_subtree` cascade transaction, `restore_entry`, pane cleanup and the picker filter. |
 | `rows.py` | 496 | Recency, `canonical_group_names`, the tier map and limits, `GoalPlan`/`plan_goal`, `rows_for`, `row_key`. |
 | `mouse.py` | 245 | `mouse_kind`, `click_kind`, drag/press/release helpers, `wheel_notch`, `more_click_action`, `cursor_for_key`, `mouse_debug`. |
-| `view.py` | 422 | `footer_items` (delegating to `keymap`), `footer_lines`, `hit_test`, `goal_hint`, `session_depths`, `follow_viewer_switch`, `highlighted_row`, `build_lines`, `draw`. |
+| `view.py` | 440 | `footer_items` (delegating to `keymap`), `footer_lines`, `hit_test`, `goal_hint`, `session_depths`, `follow_viewer_switch`, `highlighted_row`, `role_attr`, `fit_row`, `layout_lines`, `build_lines`, `draw`. |
 | `help.py` | 173 | The `?` keys menu: `help_lines`, `help_box_key`, `help_mouse_pick` and `help_box`, drawn through `boxes.run_picker`; long actions wrap onto non-selectable continuation lines. |
 | `boxes.py` | 923 | `run_picker` (with an optional pinned footer), the new-session box, the Move-to box and the project-grouped Trash box with its aligned rows and key handlers. |
 | `actions.py` | 571 | `present_session`, `new_session`, `detach_panel`, `run_command`, `prompt_line`, and every goal/session row action, including delete/restore/purge. |
@@ -163,7 +163,17 @@ fewer` after. Activating it reveals one tier on the former and hides one on the
 latter (`more_click_action()`). An in-progress session is never hidden: a goal
 or slice holding one counts as in progress at its parent level, and a collapsed
 container shows its rollup mark (worst descendant `✗` > `●` > `◐`, plus `✓`
-when the node is done). A collapsed project shows the same mark after its count.
+when the node is done) in the gutter, where a session shows its harness mark. A
+collapsed project shows the same mark there, with no age.
+
+## Rows
+
+`layout_lines()` turns every item into one line of `(text, role)` spans and
+`draw()` paints each role through `role_attr()`; `build_lines()` is the same
+layout as plain text. The mark sits at `INDENT` columns per level and the name
+two after it. `fit_row()` shrinks a row: the name truncates to four columns, then
+the count, the age and the gutter mark go, except that a rollup outlives the
+name. The highlighted row is one reverse bar with no span colours.
 
 ## Mouse
 

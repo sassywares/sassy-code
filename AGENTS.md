@@ -101,8 +101,13 @@ The module map and import graph are in
   not widened for them.
 - **Narrow panel, wide viewer.** The panel pane is the small one; a change that
   makes the panel wide means the layout is wrong (see `docs/solutions/tmux/`).
-- **Harness marks are quiet.** Every session row is `status glyph title age`
-  (`π` Pi, `✳` Claude Code); no second badge or column.
+- **Every row is `mark name … gutter`.** The mark sits at `core.INDENT` columns
+  per level and the name two after it, for every kind of row, so siblings align.
+  A session is `status title … harness age` (`π` Pi, `✳` Claude Code); no other
+  badge or column. Rows go through `add_row()` in `view.layout_lines()`.
+- **Colour means status.** Only a status mark is coloured, plus a `needs input`
+  title; the project heading's cyan is the one exception. Everything minor is
+  dim, never a fixed white, which disappears on a light terminal.
 - **Harness behaviour is data, not branches.** A new harness is one
   `core.HARNESS` entry (label, glyph, and the native title line type and field
   a rename writes), one parser in `parsers`, and its resume/new commands in

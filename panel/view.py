@@ -1,10 +1,11 @@
 """Drawing the panel: footer, list layout and the screen-line hit map.
 
-`build_lines()` turns rows into single display lines and `draw()` paints them,
-returning the drawn screen-line -> row/item map the mouse hit-tests against.
-Goal and slice names start in fixed columns, a session's status mark starts in
-its container's name column, and a collapsed container rolls its worst
-descendant up after the count so a name never shifts.
+`layout_lines()` turns rows into single lines of (text, role) spans, which
+`draw()` paints, returning the drawn screen-line -> row/item map the mouse
+hit-tests against; `build_lines()` is the same layout as plain text. Every row
+is `mark name`, two columns deeper per level, so siblings align whatever their
+kind. A right-hand gutter holds the harness mark, or a collapsed container's
+rollup, beside the age.
 """
 from __future__ import annotations
 
@@ -166,7 +167,48 @@ def highlighted_row(rows: list[tuple], cursor: int) -> tuple | None:
     return rows[cursor] if 0 <= cursor < len(rows) else None
 
 
-def build_lines(
+Span = tuple[str, str]  # (text, role); `role_attr()` maps a role to curses
+
+# A rolled-up mark is painted like the status it stands for.
+MARK_ROLE = {mark: status for status, (mark, _) in core.STATUS.items()}
+
+
+def role_attr(role: str) -> int:
+    """Curses attributes for a span role: colour means status, dim means minor."""
+    if role == "project":
+        return curses.A_BOLD | curses.color_pair(4)
+    if role == "goal":
+        return curses.A_BOLD
+    if role in core.STATUS:
+        pair = core.STATUS[role][1]
+        return curses.color_pair(pair) if pair else curses.A_DIM
+    return curses.A_DIM if role == "dim" else curses.A_NORMAL
+
+
+def fit_row(
+    avail: int, prefix: str, name: str, count: str, marks: str, age: str,
+    keep_marks: bool,
+) -> tuple[str, str, str, str]:
+    """(prefix, name, count, gutter) shrunk to *avail* columns.
+
+    The name truncates first, then the count, the age and the marks go. With
+    *keep_marks* (a container's rollup) the marks outlive even the name.
+    """
+    width = core.display_width
+    gutter = f"{marks} {age}" if marks or age.strip() else ""
+    floor = min(4, width(name))
+    for tail, right in ((count, gutter), ("", gutter), ("", marks)):
+        room = avail - width(prefix + tail) - (width(right) + 1 if right else 0)
+        if room >= floor:
+            return prefix, core.truncate_cols(name, room), tail, right
+    if keep_marks and marks:
+        if width(prefix + marks) > avail:
+            prefix = ""
+        return prefix, "", "", core.truncate_cols(marks, avail)
+    return prefix, core.truncate_cols(name, avail - width(prefix)), "", ""
+
+
+def layout_lines(
     items,
     w: int,
     collapsed: set[str],
@@ -177,20 +219,19 @@ def build_lines(
     """Lay out items into single display lines (one line per item).
 
     Returns (lines, starts, heights) where each line is
-    (text, kind, item_index) and starts/heights map an item index to its
+    (spans, kind, item_index) and starts/heights map an item index to its
     first line and line count. Project groups are separated by a blank gap.
-    A goal name starts at column 5 and a slice name at column 8 (D14); a
-    session's status mark starts in its container's name column. Rollup marks
-    follow the count so a name never shifts.
+    Gutter marks end in one column and ages in another, on every row.
     """
     if not labels:
         labels = _rows.canonical_group_names([g for _, g, _ in items])
-    lines = []
+    lines: list[tuple[list[Span], str, int]] = []
     starts: dict[int, int] = {}
     heights: dict[int, int] = {}
     maps = {} if trees is None else trees
     depths: dict[int, dict[str, int]] = {}
     empty_orders: dict[int, list[Goal]] = {}
+    avail = max(1, w - 1)
 
     def tree(g: Group) -> tuple[dict[str, list[Goal]], dict[str, str]]:
         """This group's adjacency map, shared for one draw (D15)."""
@@ -198,84 +239,67 @@ def build_lines(
             maps[id(g)] = _goals.goal_tree(g)
         return maps[id(g)]
 
+    members: dict[int, list[Session]] = {}
+    ages: dict[int, str] = {}
+    for idx, (kind, g, s) in enumerate(items):
+        if kind == "session":
+            ages[idx] = core.rel_time(s.last_ts)
+        elif kind in ("goal", "slice"):
+            children_of, _ = tree(g)
+            members[idx] = _goals.goal_subtree_members(g, s, children_of)
+            ages[idx] = core.rel_time(
+                _rows.goal_age_ts(g, s, members[idx], children_of)
+            )
+    age_w = max([core.AGE_WIDTH, *map(len, ages.values())])
+
+    def add_row(
+        idx: int, kind: str, level: int, mark: Span, name: Span,
+        count: str = "", marks: str = "",
+    ) -> None:
+        indent = " " * (core.INDENT * level)
+        prefix, text, tail, gutter = fit_row(
+            avail, f"{indent}{mark[0]} ", name[0], count, marks,
+            ages.get(idx, "").rjust(age_w), kind != "session",
+        )
+        spans = [(prefix, mark[1]), (text, name[1]), (tail, "dim")]
+        if gutter:
+            used = sum(core.display_width(t) for t, _ in spans)
+            pad = avail - used - core.display_width(gutter)
+            spans.append((" " * pad, "text"))
+            spans += [
+                (c, "dim" if kind == "session" else MARK_ROLE.get(c, "dim"))
+                for c in gutter[:len(marks)]
+            ]
+            spans.append((gutter[len(marks):], "dim"))
+        lines.append(([sp for sp in spans if sp[0]], kind, idx))
+
     for idx, (kind, g, s) in enumerate(items):
         if kind == "group" and idx > 0:
-            lines.append(("", "gap", -1))
+            lines.append(([], "gap", -1))
         starts[idx] = len(lines)
         if kind == "group":
             closed = _rows.group_collapsed(g, collapsed, flt)
-            arrow = "▸" if closed else "▾"
-            name = labels.get(g.cwd, g.cwd)
-            # A collapsed heading rolls up its worst descendant, after the
-            # count, so neither the name nor the count ever shifts. Expanded,
-            # the children carry their own marks and the heading is unchanged.
-            worst = _goals.worst_mark(g.sessions) if closed else ""
-            mark_text = f" {worst}" if worst else ""
-            if not mark_text:
-                label = f"{arrow} {name}  ({len(g.sessions)})"
-                if len(label) > w - 1:
-                    label = label[: max(1, w - 2)] + "…"
-            else:
-                count_text = f"  ({len(g.sessions)})"
-                prefix = f"{arrow} "
-                available = max(1, w - 1)
-                # Degrade name -> count -> mark so the mark is the last thing
-                # to go, and the arrow only goes when not even the mark plus
-                # arrow fits.
-                mark = mark_text.strip()
-                room = available - core.display_width(
-                    prefix
-                ) - core.display_width(count_text + mark_text)
-                if room >= 1:
-                    label = (
-                        prefix + core.truncate_cols(name, room) + count_text
-                        + mark_text
-                    )
-                elif available - core.display_width(
-                    prefix
-                ) - core.display_width(mark_text) >= 1:
-                    room = (
-                        available - core.display_width(prefix)
-                        - core.display_width(mark_text)
-                    )
-                    label = prefix + core.truncate_cols(name, room) + mark_text
-                elif available >= core.display_width(prefix + mark):
-                    label = prefix + mark
-                else:
-                    label = core.truncate_cols(mark, available)
-            lines.append((label, "group", idx))
+            # Expanded, the children carry their own marks.
+            add_row(
+                idx, kind, 0, ("▸" if closed else "▾", "dim"),
+                (labels.get(g.cwd, g.cwd), "project"),
+                f"  ({len(g.sessions)})",
+                _goals.worst_mark(g.sessions) if closed else "",
+            )
         elif kind in ("goal", "slice"):
             closed = _rows.goal_collapsed(s, flt)
-            arrow = "▸" if closed else "▾"
-            children_of, _ = tree(g)
-            members = _goals.goal_subtree_members(g, s, children_of)
-            count = len(members)
-            suffix = core.rel_time(_rows.goal_age_ts(g, s, members, children_of))
-            marks = []
+            level = 2 if kind == "slice" else 1
             if closed:
-                rollup = _goals.goal_rollup(g, s, members)
-                if rollup:
-                    marks.append(rollup)
-            elif s.done:
-                marks.append(core.STATUS["done"][0])
-            mark_text = f" {' '.join(marks)}" if marks else ""
-            # Goal arrow stays in the harness-glyph column of a loose session;
-            # a slice arrow sits two columns before its name column (D14).
-            depth = 2 if kind == "slice" else 1
-            prefix = " " * core.ARROW_COL[depth] + f"{arrow} "
-            hint_indent = " " * core.NAME_COL[depth]
-            tail = f"  ({count}){mark_text}"
-            tw = max(
-                4,
-                w - core.display_width(prefix) - core.display_width(tail)
-                - core.display_width(suffix) - 2,
+                marks = _goals.goal_rollup(g, s, members[idx])
+            else:
+                marks = core.STATUS["done"][0] if s.done else ""
+            role = "dim" if s.done else "goal" if kind == "goal" else "text"
+            count = len(members[idx])
+            add_row(
+                idx, kind, level, ("▸" if closed else "▾", "dim"),
+                (s.name, role), f"  ({count})", marks,
             )
-            body = prefix + core.truncate_cols(s.name, tw) + tail
-            pad = max(
-                1, w - core.display_width(body)
-                - core.display_width(suffix) - 1
-            )
-            lines.append((body + " " * pad + suffix, kind, idx))
+            children_of, _ = tree(g)
             if (
                 count == 0
                 and not closed
@@ -283,50 +307,45 @@ def build_lines(
             ):
                 if id(g) not in empty_orders:
                     empty_orders[id(g)] = empty_goal_order(g, children_of)
+                indent = " " * (core.INDENT * (level + 1))
                 hint = core.truncate_cols(
-                    goal_hint(g, s, empty_orders[id(g)]),
-                    max(4, w - core.NAME_COL[depth] - 3),
+                    indent + goal_hint(g, s, empty_orders[id(g)]), avail
                 )
-                lines.append((hint_indent + hint, "hint", -1))
-        elif kind in ("goal_more", "slice_more"):
-            _container, hidden, all_shown = s
-            indent = "       " if kind == "goal_more" else "          "
-            text = (
-                f"{indent}… show fewer"
-                if all_shown
-                else f"{indent}… {hidden} more"
-            )
-            lines.append((text, "more", idx))
-        elif kind == "more":
-            hidden, all_shown = s
-            text = (
-                "   … show fewer"
-                if all_shown
-                else f"   … {hidden} more"
-            )
-            lines.append((text, "more", idx))
+                lines.append(([(hint, "dim")], "hint", -1))
+        elif kind in ("more", "goal_more", "slice_more"):
+            hidden, all_shown = s[-2:]
+            level = {"more": 1, "goal_more": 2, "slice_more": 3}[kind]
+            text = "show fewer" if all_shown else f"{hidden} more"
+            indent = " " * (core.INDENT * level)
+            lines.append(([(f"{indent}… {text}", "dim")], "more", idx))
         else:
-            sym, _ = core.STATUS[s.status]
-            suffix = core.rel_time(s.last_ts)
-            glyph = core.HARNESS[s.harness]["glyph"]
             if id(g) not in depths:
                 depths[id(g)] = session_depths(g, tree(g)[1])
-            depth = depths[id(g)].get(s.id, 0)
-            indent = " " * core.NAME_COL[depth]
-            prefix = f"{indent}{sym} {glyph} "
-            tw = max(
-                4, w - core.display_width(prefix)
-                - core.display_width(suffix) - 2
+            # Needs input is the one status waiting on the user, so its title
+            # is coloured too; a done row is dim throughout.
+            role = {"needs_input": "needs_input", "done": "dim"}.get(
+                s.status, "text"
             )
-            title = core.truncate_cols(re.sub(r"\s+", " ", s.title), tw)
-            body = prefix + title
-            pad = max(
-                1, w - core.display_width(body)
-                - core.display_width(suffix) - 1
+            add_row(
+                idx, kind, depths[id(g)].get(s.id, 0) + 1,
+                (core.STATUS[s.status][0], s.status),
+                (re.sub(r"\s+", " ", s.title), role),
+                marks=core.HARNESS[s.harness]["glyph"],
             )
-            lines.append((body + " " * pad + suffix, "session", idx))
         heights[idx] = len(lines) - starts[idx]
     return lines, starts, heights
+
+
+def build_lines(items, w, collapsed, flt, labels=None, trees=None):
+    """`layout_lines()` with each line's spans joined into plain text."""
+    lines, starts, heights = layout_lines(
+        items, w, collapsed, flt, labels, trees
+    )
+    return (
+        [("".join(t for t, _ in spans), kind, idx)
+         for spans, kind, idx in lines],
+        starts, heights,
+    )
 
 
 def draw(
@@ -344,6 +363,18 @@ def draw(
             stdscr.addnstr(y, 0, text, len(text), attr)
         except curses.error:
             pass  # a tiny or mid-resize terminal must never kill the panel
+
+    def put_spans(y: int, spans: list[Span]) -> None:
+        x = 0
+        for text, role in spans:
+            text = core.truncate_cols(text, w - 1 - x)
+            if not text:
+                break
+            try:
+                stdscr.addnstr(y, x, text, len(text), role_attr(role))
+            except curses.error:
+                return  # as in put()
+            x += core.display_width(text)
 
     title = f" Sassy Code — {sum(len(g.sessions) for g in groups)} sessions "
     put(0, title, curses.A_REVERSE | curses.A_BOLD)
@@ -363,7 +394,7 @@ def draw(
     else:
         cursor = 0
 
-    lines, starts, heights = build_lines(
+    lines, starts, heights = layout_lines(
         items, w, collapsed, flt, _rows.canonical_group_names(groups), trees
     )
 
@@ -382,33 +413,20 @@ def draw(
         li = offset + i
         if li >= len(lines):
             break
-        text, kind, idx = lines[li]
+        spans, kind, idx = lines[li]
         y = i + list_top
-        if kind in ("gap", "hint"):
+        if kind == "gap":
             hits[y] = None
-            if kind == "gap":
-                continue
+            continue
+        hits[y] = None if kind == "hint" else items[idx]
+        if idx == cursor:
+            # One solid bar: span colours would break it up.
+            attr = curses.A_REVERSE
+            if kind in ("group", "goal"):
+                attr |= curses.A_BOLD
+            put(y, "".join(t for t, _ in spans), attr)
         else:
-            hits[y] = items[idx]
-        sel = idx == cursor
-        attr = curses.A_REVERSE if sel else curses.A_NORMAL
-        if kind == "hint":
-            put(i + list_top, text, curses.A_DIM)
-        elif kind in ("goal", "slice"):
-            node = items[idx][2]
-            put(i + list_top, text,
-                attr | curses.A_BOLD | (curses.A_DIM if node.done else 0))
-        elif kind == "group":
-            put(i + list_top, text,
-                attr | curses.A_BOLD | (0 if sel else curses.color_pair(5)))
-        elif kind == "more":
-            put(i + list_top, text, attr | (0 if sel else curses.A_DIM))
-        else:
-            s = items[idx][2]
-            _, color = core.STATUS[s.status]
-            put(i + list_top, text,
-                attr | (0 if sel else curses.color_pair(color))
-                | (curses.A_DIM if s.status == "done" else 0))
+            put_spans(y, spans)
 
     footer = footer_lines([message.strip()], w)[:footer_h] if message else keys
     for i in range(footer_h):

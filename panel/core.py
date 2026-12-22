@@ -31,13 +31,12 @@ SESSIONS_STATE = "sessions.json"
 SESSION_LIMIT = 5  # top-level items shown per project before "… N more"
 GOAL_SESSION_LIMIT = 3  # children shown per expanded goal before "… N more"
 SLICE_SESSION_LIMIT = 3  # sessions shown per expanded slice before "… N more"
-# D14 name columns, by container depth: a loose session at 1, a goal's name at
-# 5, a slice's name at 8. A session's status mark starts at its container's
-# name column, so one table keeps every indent aligned.
-NAME_COL = {0: 1, 1: 5, 2: 8}
-# The goal/slice arrow sits two columns before the name, in a loose session's
-# harness-glyph column for a goal.
-ARROW_COL = {depth: NAME_COL[depth] - 2 for depth in NAME_COL if depth}
+# Every panel row is `mark name`: the mark sits at two columns per nesting level
+# (project 0, its children 1, a goal's 2, a slice's 3) and the name two after it,
+# so siblings align whatever kind they are.
+INDENT = 2
+# Least width of the right-aligned age field; an older row widens it for all.
+AGE_WIDTH = 3
 
 BG_SESSION = "sassy-code-bg"
 DEFAULT_HARNESS = "pi"
@@ -107,12 +106,13 @@ MOVE_GOAL = "goal"
 MOVE_NEW = "new"
 
 # status -> (symbol, color pair index)
+# status -> (mark, colour pair); pair 0 is drawn dim in the default colour.
 STATUS = {
     "in_progress": ("●", 1),
     "needs_input": ("◐", 3),
-    "idle": ("·", 4),
+    "idle": ("·", 0),
     "error": ("✗", 2),
-    "done": ("✓", 6),
+    "done": ("✓", 0),
 }
 # In-memory needs-input attention marks, keyed by session id. Never persisted:
 # a restart drops them (D6).

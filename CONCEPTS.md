@@ -54,8 +54,9 @@ Code's `~/.claude/projects/`.
 **Pi** or **Claude Code**, each with its own resume command and terminal stop
 reasons. *Avoid: tool, agent type, provider.*
 
-**Harness mark** — the glyph before a session title: `π` Pi, `✳` Claude Code.
-It identifies the harness without a second column. *Avoid: icon, logo, badge.*
+**Harness mark** — the dim glyph beside a session's age: `π` Pi, `✳` Claude Code.
+It identifies the harness in the **gutter**, the right-hand columns every row
+shares, where a collapsed container shows its rollup mark instead. *Avoid: icon, logo, badge.*
 
 **Present** — put a session in the viewer with a **swap** (`swap-pane -dZ`),
 which exchanges two panes and leaves their processes, scrollback and working
@@ -101,8 +102,8 @@ truncation.*
 
 **Goal** — a named container inside one project grouping the sessions of one
 feature. Two levels: project → goal → **slice** → sessions. Its count, age and
-rank cover the whole subtree; collapsed, it shows the worst descendant mark
-(`✗` > `●` > `◐`), plus `✓` when it is done. Persists in `goals.json`; harnesses
+rank cover the whole subtree; collapsed, its gutter shows the worst descendant
+mark (`✗` > `●` > `◐`), plus `✓` when it is done. Persists in `goals.json`; harnesses
 never know about goals. *Avoid: folder, epic, workspace.*
 
 **Slice** — a named child of a **goal**, holding sessions directly, with its own

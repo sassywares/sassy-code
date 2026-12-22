@@ -169,13 +169,13 @@ class DoneTests(LifecycleCase):
             text = next(t for t, k, _ in lines if k == "goal")
             self.assertLessEqual(panel.display_width(text), w - 1)
             self.assertIn("▸ ", text)
-            self.assertIn("(1) ✓", text)
+            self.assertRegex(text, r"✓ +\S+$")
         groups[0].sessions[0].status = "in_progress"
         lines, _, _ = panel.build_lines(
             list(panel.rows_for(groups, "")), 40, set(), ""
         )
         text = next(t for t, k, _ in lines if k == "goal")
-        self.assertIn("(1) ● ✓", text)
+        self.assertRegex(text, r"\(1\) +● ✓ +\S+$")
 
     def test_list_shows_check(self):
         groups, (a, _) = self.make(members={0: [("a1", 10.0)]})

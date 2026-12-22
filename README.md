@@ -14,7 +14,11 @@ both harnesses, every status mark. It renders a fixture, never your own
 sessions, and is refreshed whenever a release is cut, so it shows the panel as
 the tagged version looks.*
 
-Titles truncate to one line with an ellipsis; the age is right-aligned. Projects
+Every row is a mark and a name, two columns deeper per level, so the goals,
+slices and sessions at one level line up. Titles truncate to one line with an
+ellipsis; the harness glyph and the age sit in their own columns on the right.
+Colour means status: only the mark is coloured, plus the title of a session that
+needs input; done rows, counts, glyphs and ages are dim. Projects
 are labelled with the folder's own name — `root` for home, `tap2-workspace`
 rather than the whole path — with a blank line between them. A project shows its
 five most recent items (a goal counts as one) plus `… N more`; each reveal
@@ -24,7 +28,7 @@ tier; `[` hides one tier and then collapses. Activating `… N more` reveals and
 `… show fewer` hides one, skipping tiers whose cap adds no row. Goals tier from
 3 children (sessions and slices together), slices from 3 sessions. No limit hides
 a live in-progress session; a collapsed container shows its worst descendant
-mark (`✗` > `●` > `◐`) after its count.
+mark (`✗` > `●` > `◐`) beside its age.
 
 ## Table of contents
 
@@ -397,10 +401,10 @@ rendered in the viewer's local zone):
 | status | mark |
 |---|---|
 | in progress | `●` green |
-| needs input | `◐` yellow |
-| idle | `·` blue |
+| needs input | `◐` yellow, title too |
+| idle | `·` dim |
 | error | `✗` red |
-| done | `✓` dim |
+| done | `✓` dim, title too |
 
 How each status is inferred, and the precedence between them, is in
 [`docs/architecture.md`](docs/architecture.md#data-flow). A Claude Code session

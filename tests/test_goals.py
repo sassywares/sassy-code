@@ -308,23 +308,22 @@ class RowTests(unittest.TestCase):
         items = list(panel.rows_for([g], ""))
         lines, _, _ = panel.build_lines(items, 30, set(), "")
         goal_lines = [t for t, k, _ in lines if k == "goal"]
-        self.assertTrue(goal_lines[0].startswith("   ▾ Empty one  (0)"))
-        self.assertTrue(goal_lines[1].startswith("   ▾ Auth rework  (2)"))
+        self.assertTrue(goal_lines[0].startswith("  ▾ Empty one  (0)"))
+        self.assertTrue(goal_lines[1].startswith("  ▾ Auth rework  (2)"))
         for t in goal_lines:
             self.assertLessEqual(panel.display_width(t), 29)
         nested = [t for t, k, _ in lines if k == "session"]
         self.assertTrue(nested[1].startswith("    "))  # inside the goal
-        self.assertFalse(nested[0].startswith("  "))
+        self.assertRegex(nested[0], r"^  \S")  # loose, level with the goals
 
-    def test_goal_arrow_shares_the_harness_glyph_column(self):
+    def test_goal_and_loose_session_share_mark_and_name_columns(self):
         g = self.group()
         lines, _, _ = panel.build_lines(list(panel.rows_for([g], "")), 40, set(), "")
-        loose = next(t for t, k, _ in lines if k == "session" and not t.startswith("  "))
+        loose = next(t for t, k, _ in lines if k == "session")
         goal_line = next(t for t, k, _ in lines if k == "goal")
-        glyph_col = loose.index(panel.core.HARNESS["pi"]["glyph"])
-        self.assertEqual(goal_line.index("▾"), glyph_col)
-        # name starts where a loose session's title starts
-        self.assertEqual(goal_line.index("Empty"), glyph_col + 2)
+        self.assertEqual(goal_line.index("▾"), 2)
+        self.assertRegex(loose, r"^  \S \S")
+        self.assertEqual(goal_line.index("Empty"), 4)
 
     def test_empty_goal_hints_are_distinct_stable_and_age_ordered(self):
         g = panel.Group("/p", [])
@@ -366,6 +365,7 @@ class RowTests(unittest.TestCase):
         self.assertEqual([t.strip() for t in hints],
                          [panel.goal_hint(g, child)])
         slice_text = next(t for t, k, _ in lines if k == "slice")
+        # It stands where the slice's first session would put its mark.
         self.assertEqual(hints[0].index(panel.goal_hint(g, child)),
                          slice_text.index("Slice"))
 
@@ -375,10 +375,8 @@ class RowTests(unittest.TestCase):
         self.assertGreater(panel.display_width(longest), w)
         expected = {}
         for depth in (0, 1, 2):
-            budget = max(4, w - panel.core.NAME_COL[depth] - 3)
-            expected[depth] = (
-                " " * panel.core.NAME_COL[depth]
-                + panel.truncate_cols(longest, budget)
+            expected[depth] = panel.truncate_cols(
+                " " * panel.core.INDENT * (depth + 1) + longest, w - 1
             )
             self.assertLessEqual(panel.display_width(expected[depth]), w - 1)
             self.assertTrue(expected[depth].endswith("…"))
@@ -931,11 +929,11 @@ class DenseTests(unittest.TestCase):
         m = [self.sess("m0", 5, running=True), self.sess("m1", 4)]
         gl = goal("g", "Name", 1.0, ["m0", "m1"], collapsed=True)
         text = self.lines(self.group(m, [gl]))[1][0]
-        self.assertTrue(text.startswith("   ▸ Name  (2) ●"), text)
+        self.assertRegex(text, r"^  ▸ Name  \(2\) +● \S+$")
         self.assertLessEqual(panel.display_width(text), 29)
         gl.collapsed = False
         text = self.lines(self.group(m, [gl]))[1][0]
-        self.assertTrue(text.startswith("   ▾ Name"), text)
+        self.assertTrue(text.startswith("  ▾ Name"), text)
         gl.collapsed = True
         m[0].status = "idle"
         text = self.lines(self.group(m, [gl]))[1][0]
@@ -1074,15 +1072,15 @@ class DenseTests(unittest.TestCase):
              self.sess("m2", 3)]
         gl = goal("g", "G", 1.0, ["m0", "m1", "m2"])
         g = self.group(m, [gl])
-        self.assertEqual(self.heading(g, True), "▸ p  (3) ●")
+        self.assertRegex(self.heading(g, True), r"^▸ p  \(3\) +● +$")
         m[0].status = "needs_input"
-        self.assertEqual(self.heading(g, True), "▸ p  (3) ◐")
+        self.assertRegex(self.heading(g, True), r"^▸ p  \(3\) +◐ +$")
         m[2].status = "error"
-        self.assertEqual(self.heading(g, True), "▸ p  (3) ✗")
+        self.assertRegex(self.heading(g, True), r"^▸ p  \(3\) +✗ +$")
         # Worst-of wins wherever it sits in the project.
         m[2].status = "idle"
         m[1].status = "in_progress"
-        self.assertEqual(self.heading(g, True), "▸ p  (3) ●")
+        self.assertRegex(self.heading(g, True), r"^▸ p  \(3\) +● +$")
 
     def test_expanded_project_heading_has_no_rollup_mark(self):
         m = [self.sess("m0", 5, running=True), self.sess("m1", 4)]
@@ -1097,7 +1095,9 @@ class DenseTests(unittest.TestCase):
         g = self.group(m, [gl])
         expanded = self.heading(g, False)
         closed = self.heading(g, True)
-        self.assertEqual(closed, expanded.replace("▾", "▸", 1) + " ●")
+        self.assertTrue(closed.startswith(expanded.replace("▾", "▸", 1)))
+        # The mark sits in the gutter, left of the (empty) age field.
+        self.assertEqual(closed.index("●"), 39 - panel.core.AGE_WIDTH - 2)
         self.assertEqual(closed.index("p"), expanded.index("p"))
         self.assertEqual(closed.index("(2)"), expanded.index("(2)"))
         # One line at every realistic width: the mark is kept, the name
@@ -1106,14 +1106,14 @@ class DenseTests(unittest.TestCase):
             narrow = self.heading(g, True, w=width)
             self.assertIn("●", narrow, (width, narrow))
             self.assertLessEqual(panel.display_width(narrow), width - 1)
-        self.assertIn("(2)", self.heading(g, True, w=11))
-        self.assertNotIn("(2)", self.heading(g, True, w=10))
-        # The name goes first, then the count, then the arrow. The mark is
-        # the last thing to survive, down to a bare glyph.
+        # The count goes first, then the empty age, the name and the arrow.
+        # The mark is the last thing to survive, down to a bare glyph.
+        self.assertIn("(2)", self.heading(g, True, w=15))
+        self.assertNotIn("(2)", self.heading(g, True, w=14))
         self.assertIn("p", self.heading(g, True, w=6))
-        self.assertEqual(self.heading(g, True, w=5), "▸ ●")
+        self.assertEqual(self.heading(g, True, w=5), "▸  ●")
         self.assertEqual(self.heading(g, True, w=4), "▸ ●")
-        self.assertEqual(self.heading(g, True, w=3), "●")
+        self.assertEqual(self.heading(g, True, w=3), " ●")
         self.assertEqual(self.heading(g, True, w=2), "●")
 
     def test_done_sessions_add_no_project_rollup_mark(self):
@@ -1268,23 +1268,23 @@ class SliceRowTests(unittest.TestCase):
         # Goal ranks by a1 (500) above loose l1 (300).
         self.assertEqual(self.kinds(g)[1], ("goal", "g1"))
 
-    def test_rollup_precedence_and_done_mark_after_count(self):
+    def test_rollup_precedence_and_done_mark_in_the_gutter(self):
         g = self.group()
         g.goals[0].collapsed = True
         a1 = next(s for s in g.sessions if s.id == "a1")
         a1.status = "needs_input"
         text = next(t for t, k, _ in panel.build_lines(
             self.rows(g), 60, set(), "")[0] if k == "goal")
-        self.assertIn("(4) ◐", text)
+        self.assertRegex(text, r"\(4\) +◐ \S+$")
         a1.status = "in_progress"
         text = next(t for t, k, _ in panel.build_lines(
             self.rows(g), 60, set(), "")[0] if k == "goal")
-        self.assertIn("(4) ●", text)
+        self.assertRegex(text, r"\(4\) +● \S+$")
         a1.status = "error"
         g.goals[0].done = True
         text = next(t for t, k, _ in panel.build_lines(
             self.rows(g), 60, set(), "")[0] if k == "goal")
-        self.assertIn("(4) ✗ ✓", text)
+        self.assertRegex(text, r"\(4\) +✗ ✓ \S+$")
 
     def test_project_counts_a_goal_with_slices_once(self):
         loose = [session(f"l{i}", "/p", 1000.0 - i) for i in range(4)]
@@ -1409,25 +1409,69 @@ class SliceRowTests(unittest.TestCase):
              ("session", "b1"), ("session", "d1")],
         )
 
-    def test_columns_align_to_container_names(self):
+    def test_siblings_share_columns_at_every_level(self):
         g = self.group()
         lines, _, _ = panel.build_lines(self.rows(g), 70, set(), "")
-        by_kind = {}
-        for text, kind, _ in lines:
-            by_kind.setdefault(kind, []).append(text)
-        loose = next(t for t in by_kind["session"] if t.startswith(" ·")
-                     or t.startswith(" ◐") or t.startswith(" ●")
-                     or t.startswith(" ✗"))
-        goal_line = next(t for t in by_kind["goal"] if "GoalName" in t)
-        slice_line = next(t for t in by_kind["slice"] if "SliceName" in t)
-        self.assertEqual(goal_line.index("GoalName"), 5)
-        self.assertEqual(slice_line.index("SliceName"), 8)
-        self.assertEqual(goal_line.index("▾"), loose.index("π"))
-        direct = next(t for t in by_kind["session"] if "d1" in t)
-        nested = next(t for t in by_kind["session"] if "a1" in t)
-        self.assertEqual(direct.index(panel.core.STATUS["idle"][0]), 5)
-        self.assertEqual(nested.index(panel.core.STATUS["idle"][0]), 8)
-        self.assertEqual(loose.index(panel.core.STATUS["idle"][0]), 1)
+
+        def cols(name):
+            text = next(t for t, _, _ in lines if name in t)
+            return len(text) - len(text.lstrip()), text.index(name)
+
+        self.assertEqual(cols("p  ("), (0, 2))
+        self.assertEqual(cols("GoalName"), (2, 4))
+        self.assertEqual(cols("l1"), (2, 4))
+        self.assertEqual(cols("SliceName"), (4, 6))
+        self.assertEqual(cols("d1"), (4, 6))
+        self.assertEqual(cols("a1"), (6, 8))
+
+    def test_gutter_aligns_harness_marks_rollups_and_ages(self):
+        now = time.time()
+        g = self.group()
+        for s, days in zip(g.sessions, (0, 2, 40, 400, 1)):
+            s.last_ts = now - days * 86400
+        g.sessions[0].status = "error"
+        g.goals[1].collapsed = True
+        g.sessions.sort(key=lambda s: -s.last_ts)
+        lines, _, _ = panel.build_lines(self.rows(g), 60, set(), "")
+        rows = [t for t, k, _ in lines if k in ("session", "goal", "slice")]
+        self.assertTrue(all(panel.display_width(t) == 59 for t in rows), rows)
+        marks = {i for t in rows for i, c in enumerate(t) if c in "π✳"}
+        rollup = next(t for t in rows if "SliceName" in t)
+        self.assertEqual(marks, {rollup.index("✗")})
+
+    def roles(self, g):
+        lines, _, _ = panel.view.layout_lines(self.rows(g), 60, set(), "")
+        return {t.strip(): role for spans, _, _ in lines for t, role in spans}
+
+    def test_colour_means_status(self):
+        g = self.group()
+        by_id = {s.id: s for s in g.sessions}
+        for sid, status in (("l1", "in_progress"), ("d1", "needs_input"),
+                            ("a1", "error"), ("a2", "done")):
+            by_id[sid].status = status
+        roles = self.roles(g)
+        self.assertEqual(roles["●"], "in_progress")
+        self.assertEqual(roles["✗"], "error")
+        # Only a title waiting on the user is coloured; a done one is dim.
+        self.assertEqual(
+            [roles[i] for i in ("l1", "d1", "a1", "a2", "b1")],
+            ["text", "needs_input", "text", "dim", "text"],
+        )
+        self.assertEqual(roles["p"], "project")
+        self.assertEqual(roles["GoalName"], "goal")
+        self.assertEqual(roles["SliceName"], "text")
+        self.assertEqual(roles["(4)"], "dim")
+        g.goals[0].collapsed = True
+        self.assertEqual(self.roles(g)["✗"], "error")  # rollup keeps its colour
+
+    def test_role_attributes(self):
+        with mock.patch.object(panel.curses, "color_pair", lambda n: n << 8):
+            attr = panel.view.role_attr
+            self.assertEqual(attr("in_progress"), 1 << 8)
+            self.assertEqual(attr("needs_input"), 3 << 8)
+            self.assertEqual(attr("idle"), panel.curses.A_DIM)
+            self.assertEqual(attr("done"), panel.curses.A_DIM)
+            self.assertEqual(attr("text"), panel.curses.A_NORMAL)
 
     def test_list_nests_slices_and_counts_the_subtree(self):
         g = self.group()

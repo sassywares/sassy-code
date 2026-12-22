@@ -86,9 +86,7 @@ class App:
             curses.init_pair(1, curses.COLOR_GREEN, -1)
         curses.init_pair(2, curses.COLOR_RED, -1)     # error
         curses.init_pair(3, curses.COLOR_YELLOW, -1)  # needs input
-        curses.init_pair(4, curses.COLOR_BLUE, -1)    # idle
-        curses.init_pair(5, curses.COLOR_CYAN, -1)    # group
-        curses.init_pair(6, curses.COLOR_WHITE, -1)   # done (drawn dim)
+        curses.init_pair(4, curses.COLOR_CYAN, -1)    # project heading
         stdscr.timeout(2000)
 
         self.groups = _status.load_groups()

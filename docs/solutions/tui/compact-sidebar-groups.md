@@ -3,7 +3,7 @@ title: Keep one project's sessions from swallowing the sidebar
 category: tui
 tags: [curses, sidebar, layout, session-limit, paths]
 created: 2026-10-24
-updated: 2026-11-02
+updated: 2026-12-23
 ---
 
 ## Problem
@@ -29,7 +29,7 @@ between groups.
   there (`base * (2**(level + 1) - 1)` → 15, 35, 75…) before a `more` row. A goal
   lists its sessions the same way from `GOAL_SESSION_LIMIT` (3 → 9, 21…). The
   heading keeps the full session count: `▾ root  (22)`. A collapsed heading
-  puts its worst descendant mark after the count, `▸ root  (22) ●`; an expanded
+  puts its worst descendant mark in the right-hand gutter; an expanded
   heading has no mark because its rows carry their own.
 - `expanded` maps a container key to its tier level: a project cwd for a
   project `more` row, a goal id for a `goal_more` row, and a slice id for a
@@ -65,7 +65,7 @@ between groups.
   (`tap2-workspace`), and same-named folders grow parent components until they
   are unique (`a/app`, `b/app`). A folder literally named `root` cannot shadow
   home's label.
-- `build_lines()` inserts one `("", "gap", -1)` line before every group after
+- `layout_lines()` inserts one empty `gap` line before every group after
   the first. `draw()` skips gap lines, and the cursor still indexes items, not
   lines.
 
@@ -82,5 +82,5 @@ uniqueness (including `root`), and the single gap between projects.
 collapsed-project rollup, and
 `tests/test_goal_lifecycle.py` drives the `[`/`]`/`h`/`l`/`Enter` dispatch
 through `main_curses`. When adding a new row kind, handle it in `row_key()`,
-`cursor_for_key()`, `build_lines()` and `draw()` — the four places that switch
+`cursor_for_key()`, `layout_lines()` and `draw()` — the four places that switch
 on `kind` — and in `set_tier()`, which owns the reveal/hide/collapse behaviour.
