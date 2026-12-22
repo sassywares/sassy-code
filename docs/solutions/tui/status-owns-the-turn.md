@@ -36,7 +36,37 @@ reaping, not status: it returns `False` while a background run or queued input
 is outstanding, so a hidden pane is never reaped out from under live work. The
 two questions get two different answers from two different functions.
 
+## Follow-up: background agents (2026-12-22)
+
+Turn-only status had the opposite fault: a Claude session whose background
+agents were still working showed needs input. The transcript cannot settle it:
+sessions idle for weeks still had open `Agent` runs on disk, so reading
+`open_tasks` for status would bring the original bug back.
+
+Claude Code publishes the answer in `<config>/sessions/<pid>.json`. Sampled each
+second against two real sessions (2.1.355) after an `end_turn`:
+
+| Still running | `status` |
+|---|---|
+| a background agent | `busy` until it finishes |
+| a background shell only | `shell` |
+| nothing | `idle` |
+
+`procs.working_claude_sessions()` reads it, and `Session.busy` makes a live
+session in progress (an unanswered `AskUserQuestion` still reads needs input) and
+never complete, so hidden panes are not reaped mid-agent.
+
+`shell` alone is ambiguous: a test run the agent is waiting for, or a dev server
+that never ends. In one long real session 77 of 81 background commands had
+closed and none was a server, so a shell is work unless every one left matches
+`procs.is_server_command()`. The command comes from Claude's `eval '...'` wrapper
+in the process table, which also covers shells started by subagents or moved to
+the background after a timeout; the transcript parser misses those. A listening
+port was rejected as the signal: UI test runs may start servers too.
+
 ## Prevention
+
+`tests/test_status.py` `BusyRegistryTests` covers the registry side.
 
 `tests/test_claude_sessions.py` pins both sides:
 `test_open_background_run_does_not_pin_a_finished_turn` asserts a live session

@@ -188,7 +188,7 @@ def busy_reason(
         return "the transcript is unreadable"
     if _status.pending_turn(session):
         return "a turn is in progress"
-    if session.open_tasks or session.queued_input:
+    if session.busy or session.open_tasks or session.queued_input:
         return "background work is still open"
     procs = _procs.process_table() if procs is None else procs
     if not procs:

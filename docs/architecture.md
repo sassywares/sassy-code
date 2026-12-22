@@ -68,15 +68,15 @@ reached as `panel.main.<name>`.
 | `__init__.py` | 40 | Facade: wildcard re-exports of every non-app module, plus a few leading-underscore names tests read. Reads only. |
 | `__main__.py` | 3 | `from panel.main import main; raise SystemExit(main())`. |
 | `main.py` | 741 | `App` (`setup`, `run`, `dispatch_key`, `refresh`, `draw`, `teardown`, `set_tier`), `main_curses`/`_main_curses` (the curses wrapper seam and event loop), `list_lines`, `main()` and its argparse. |
-| `core.py` | 345 | Constants (stores, state filenames, limits, columns, `STATUS`, `HARNESS`, mouse masks, `MOVE_*`, `REAP_GRACE`, `LEGACY_STATE_FILE`), the five dataclasses, time/text/width helpers, `rel_time`, `_infer_status`, and in-memory attention (`mark_attention`, `clear_attention`, `attention_active`). |
+| `core.py` | 349 | Constants (stores, state filenames, limits, columns, `STATUS`, `HARNESS`, mouse masks, `MOVE_*`, `REAP_GRACE`, `LEGACY_STATE_FILE`), the five dataclasses, time/text/width helpers, `rel_time`, `_infer_status`, and in-memory attention (`mark_attention`, `clear_attention`, `attention_active`). |
 | `keymap.py` | 221 | The one binding table (`Row(scope, keys, action, footer, menu, also, listed)`, `ROWS`), `scope_for_row`, `footer_for_scope`, `footer_items`, `menu_rows`, `listed_rows`. `also` holds a hidden alias and a `menu=False`/`listed=False` row stays wired. |
 | `parsers.py` | 488 | Claude transcript helpers and task-run tracking, `parse_pi_session`, `parse_claude_session`, `parse_session`, and `write_title` (the native title append a rename writes). |
-| `procs.py` | 170 | `process_table`, `descendants`, command detection, `running_session_processes`. |
+| `procs.py` | 283 | `process_table`, `descendants`, command detection, `running_session_processes`, `is_server_command`, `working_claude_sessions` (Claude's live registry). |
 | `state.py` | 505 | `STATE_DIR`, the legacy state-file migration, read/write `current`, and the JSON stores (`goals.json`, `sessions.json`, `trash/index.json`) with validation, atomic writes, mtime+size caches, corrupt-file guards and done marks. |
 | `goals.py` | 698 | Goal records and loading, `parentSession` inheritance, create/rename/done/delete/move/filing, tree queries and rollup, hints, `new_session_plan`, `new_box_goal_action`, `new_box_sections`, `should_open_new_box`, and delete/restore snapshots of goal membership. |
 | `tmuxctl.py` | 230 | Pure tmux plumbing: `tmux()`, pane queries, `layout_panes`, `managed_panes`, `viewer_pane_id`, `panel_pane_for`, tags, swap, focus, `send_reload`, `_spawn_bg_window`. No policy, no liveness decision. |
 | `panes.py` | 397 | Harness data and spawn helpers, session index/switch, liveness (`pane_has_agent`, `pane_is_live`, `pane_switch_target`), adoption, `visible_layout`, `refresh_hidden`, `reap_hidden`, `reload_managed_panes`. |
-| `status.py` | 177 | `pending_turn`, `session_status`, `session_files`/`read_session` with the parse cache, `load_groups`. |
+| `status.py` | 188 | `pending_turn`, `session_status`, `session_files`/`read_session` with the parse cache, `load_groups`. |
 | `trash.py` | 729 | The delete preflight (`busy_reason`), the `SIGTERM`-only stop, trash load/prune/purge, `delete_session`, the `delete_subtree` cascade transaction, `restore_entry`, pane cleanup and the picker filter. |
 | `rows.py` | 496 | Recency, `canonical_group_names`, the tier map and limits, `GoalPlan`/`plan_goal`, `rows_for`, `row_key`. |
 | `mouse.py` | 245 | `mouse_kind`, `click_kind`, drag/press/release helpers, `wheel_notch`, `more_click_action`, `cursor_for_key`, `mouse_debug`. |
@@ -120,14 +120,27 @@ reverse; `boxes` calls `actions`, never the reverse; `boxes` and `help` call
 4. `main.App` runs the loop: dispatch a key or mouse event, or rebuild and
    redraw on the 2 s refresh tick.
 
-Status precedence is `error > done > in progress > needs input > idle`. `error`
-is a failed last entry; `done` is the `x` mark in `sessions.json`; `in progress`
-is a live process with an unresolved turn (`pending_turn()` reads only the
-turn); `needs input` is a live process whose turn is terminal or has not
-started, an unanswered Claude `AskUserQuestion`, or an attention mark on a
-finished hidden session; `idle` is neither live nor marked. `is_complete()` is
-the other question, for reaping only: false while background work or queued input
-is outstanding (`open_tasks`, `queued_input`), not status.
+Status precedence is `done > error > in progress > needs input > idle`. `done`
+is the `x` mark in `sessions.json` and outranks every other status, so an
+errored session the user has filed away stays filed away; `error` is a failed
+last entry; `in progress` is a live process with an unresolved turn
+(`pending_turn()` reads only the turn) or a Claude Code session with work still
+running (`busy`) and no unanswered `AskUserQuestion`; `needs input` is any other
+live process (its turn is terminal or has not started, or a Claude
+`AskUserQuestion` is unanswered) or an attention mark on a finished hidden
+session; `idle` is neither live nor marked. `is_complete()` is the other question, for reaping only: false while background work or queued input
+is outstanding (`open_tasks`, `queued_input`) or the session is `busy`.
+
+`busy` comes from `procs.working_claude_sessions()`, which reads the
+`sessions/<pid>.json` registry beside Claude's `projects` store on every refresh
+and ignores a file whose pid is no longer a Claude process. Claude reports `busy`
+for its turn and for background agents, and `shell` when only background shells
+are left. A shell counts as work (tests, a build) unless every one left is a
+recognised dev server or watcher: `is_server_command()` judges the command Claude
+ran, read from the process table, and anything unrecognised is work. A listening
+port is not the test, because a UI test run may start its own server. A
+verified working process also counts as live when its command line names no
+session id.
 
 ## Tiers
 
@@ -201,8 +214,8 @@ both exist. Attention marks are in memory only and lost on restart.
 ## Delete and trash
 
 `D` on a session runs one preflight before anything moves. The transcript must
-be readable and show no unresolved turn (`pending_turn()`), no open background
-work or queued input, and the process snapshot must not be empty. An agent in
+be readable and show no unresolved turn (`pending_turn()`), no running work
+(`busy`), open background task or queued input, and the process snapshot must not be empty. An agent in
 the session's managed panes is safe; an agent running under another session id
 or outside managed panes refuses as external. The predicate and the stop live in
 `panel.trash`, and the goal/slice cascade reuses both: it preflights every
@@ -260,13 +273,14 @@ purge also runs automatically for entries older than seven days at startup.
 
 Only hidden panes are reaped, and only when the session is finished for real;
 visible panes are never auto-reaped, and switching away never force-reaps from a
-file read alone. Five independent gates:
+file read alone. Six independent gates:
 
 - the latest assistant message carries a terminal stop reason (Pi `stop`,
   `error`, `aborted`; Claude `end_turn`, `stop_sequence`, `max_tokens`,
   `refusal`);
 - that turn lasted the full `REAP_GRACE` (2 s), so a file that lags the process
   cannot kill a just-switched-away turn;
+- Claude Code has no work running (`Session.busy`, above);
 - no open background work: Claude Code launches and `SendMessage` resumes,
   closed by a matching `<task-notification>` or `TaskStop` result, including the
   "No task found with ID" error form — interim notifications close nothing;

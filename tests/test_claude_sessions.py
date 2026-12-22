@@ -187,8 +187,8 @@ class BackgroundTaskTests(ClaudeTestCase):
         self.assertEqual(s.status, "idle")  # not running: tasks alone are not active
 
     def test_open_background_run_does_not_pin_a_finished_turn(self):
-        # A live background Agent outliving an `end_turn` turn leaves the user
-        # free to type: status must follow the turn, not the open run.
+        # A run the transcript never closes must not pin the session: without
+        # Claude's own `busy` report, status follows the turn.
         s = self.parse([
             user(1, "run scouts"), *launched(2, "aaa111"), assistant(3),
         ])

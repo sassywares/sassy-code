@@ -77,8 +77,9 @@ may be interrupted. *Avoid: restart, respawn.*
 **Pending turn** — a session whose latest turn is unresolved: the last message
 is from the user or a tool, or the assistant is still working. The turn is
 **complete** when the latest assistant message carries a terminal stop reason.
-Background work does not make a turn pending; it only blocks **reaping**. How
-the states are inferred:
+Background work does not make a turn pending. It blocks **reaping**, and Claude
+Code work still running also keeps the session in progress. How the states are
+inferred:
 [`docs/architecture.md`](docs/architecture.md#data-flow).
 
 **In-process switch** — Pi replacing the session inside the same process
@@ -90,8 +91,8 @@ follows the newest unclaimed session in that **handoff lineage**. *Avoid: reopen
 relaunch.*
 
 **Status inference** — deriving one of five states from the transcript, live
-processes and in-memory attention, rather than from a harness-pushed state; a
-live session is never idle. *Avoid: health, state, active, running.*
+processes, Claude Code's live session registry, done marks and in-memory
+attention; a live session is never idle. *Avoid: health, state, active, running.*
 
 **Tier limit** — the base cap on children at each level, revealed one tier at a
 time with its own `… N more` row. The caps and the reveal ladder are in
@@ -114,9 +115,11 @@ trashes the whole subtree. *Avoid: subgoal, phase, step, child goal.*
 the inverse is **expand**. *Avoid: fold/unfold, close/open.*
 
 **Done goal / done slice / done session** — marked with `x`: `✓`, sunk below
-active siblings, and for containers collapsed. A done session is dimmed and
-stored by id in `sessions.json` (never in the transcript). New activity, another
-`x`, or starting a session in a done container revives it. *Avoid: archived,
+active siblings, and for containers collapsed. The mark outranks every other
+session status, `error` included, so a failed session filed away with `x` stays
+done. A done session is dimmed and stored by id in `sessions.json` (never in the
+transcript). New activity, another `x`, or starting a session in a done
+container revives it. *Avoid: archived,
 hidden, deleted.*
 
 **Delete** — `D` on a session stops its managed agent, moves the transcript to

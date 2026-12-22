@@ -1,9 +1,9 @@
 """Session status and the grouped session list.
 
-`pending_turn()` lets the unresolved turn decide status and leaves background
+`pending_turn()` reads the turn from the transcript and leaves background
 bookkeeping to reaping; `session_status()` merges the file-derived base with the
 live process, the done mark and needs-input attention in one precedence:
-error > done > in progress > needs input > idle. `load_groups()` walks both
+done > error > in progress > needs input > idle. `load_groups()` walks both
 session stores, resolves live panes, and attaches goal membership.
 """
 from __future__ import annotations
@@ -22,8 +22,8 @@ def pending_turn(s: Session) -> bool:
     Only the turn decides this: a user or tool result is being processed, or
     the latest assistant turn has no terminal stop reason. Background
     bookkeeping (`open_tasks`, `queued_input`) is deliberately ignored here;
-    a background run outliving its `end_turn` leaves the session waiting on
-    the user, and only `is_complete()` (reaping) cares about it. A fresh
+    a run the transcript never closes would pin the session forever. Work
+    outliving the turn reach status through `Session.busy` instead. A fresh
     session with no messages is not pending: it is waiting for its first
     input.
     """
@@ -41,16 +41,20 @@ def session_status(
 ) -> str:
     """Merge file state, live processes, done marks and attention (D9).
 
-    Precedence is error > done > in progress > needs input > idle. A live
-    session is never idle: it is in progress while a turn is unresolved and
-    needs input once that turn is terminal (or before its first message).
+    Precedence is done > error > in progress > needs input > idle. A live
+    session is never idle: it is in progress while a turn is unresolved or
+    Claude Code still has work running (a background agent, tests or a build
+    outliving the turn), and needs input otherwise. An unanswered question needs input even then.
+    The `x` mark outranks a failed last entry, so a session the user has filed
+    away stays filed away instead of resurfacing as an error.
     """
-    if s.last_error:
-        return "error"
     if done:
         return "done"
+    if s.last_error:
+        return "error"
     if live:
-        return "needs_input" if not pending_turn(s) else "in_progress"
+        working = pending_turn(s) or (s.busy and not s.awaiting_input)
+        return "in_progress" if working else "needs_input"
     if attention:
         return "needs_input"
     return "idle"
@@ -156,6 +160,13 @@ def load_groups() -> list[Group]:
         s = sessions.get(sid) or _panes.find_session(sessions, sid)
         if s is not None:
             live.add(_panes.switched_session(s, children, claimed - {sid}).id)
+    busy = _procs.working_claude_sessions(procs)
+    for sid in busy & sessions.keys():
+        sessions[sid].busy = True
+        if procs:
+            # A verified busy process is live even when its command line names
+            # no session (a plain `claude` outside the panel).
+            live.add(sid)
     records, _ = _state.load_sessions()
     for s in sessions.values():
         # A new turn supersedes any old needs-input attention; presenting the

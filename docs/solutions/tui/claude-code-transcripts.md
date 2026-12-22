@@ -71,9 +71,9 @@ starting `pi` on a Claude-only machine.
 Status is built in two steps. `_infer_status` is the file-only base: tool and
 API errors win, else `idle`. `session_status()` then merges the live process,
 the done mark, and in-memory attention with precedence
-`error > done > in progress > needs input > idle`: a live session is in
-progress while `pending_turn()` sees an unfinished turn, needs input once that
-turn is terminal or before its first message, and a session with no live
+`done > error > in progress > needs input > idle`: a live session is in
+progress while `pending_turn()` sees an unfinished turn or `Session.busy` is set
+with no unanswered question, needs input otherwise, and a session with no live
 process is idle unless it carries attention or a done mark. Claude's
 `end_turn` / `stop_sequence` / `max_tokens` / `refusal` were added to
 `TERMINAL_STOP_REASONS` so hidden panes are reaped on the same grace period as
@@ -196,15 +196,16 @@ The rule, parsed from the main transcript only (`Session.open_tasks`):
   runs and queued input never feed `pending_turn()` either: they are reaping
   bookkeeping, not turn state. `pending_turn()` is exactly: `messages == 0` →
   False; `awaiting_input` → False; `last_role in ("user", "toolResult")` → True;
-  else `last_stop_reason not in TERMINAL_STOP_REASONS`. So a live session whose
-  background run outlives its `end_turn` reads needs input (the user can type),
-  never in progress, and a dead session with stale open runs reads idle instead
-  of in progress forever. The "no agent process in the pane" reap path is unchanged,
-  but it is now gated through `pane_is_live()`: a tagged pane with no agent
-  descendant is a leftover shell, not a live session, while an empty process
-  snapshot (a failed or timed-out `ps`) is *unknown* and falls back to the
-  tag-only answer rather than declaring every session dead and reaping every
-  hidden pane.
+  else `last_stop_reason not in TERMINAL_STOP_REASONS`. So an open run alone
+  leaves a live session on needs input after its `end_turn`; running work reads
+  in progress only through `Session.busy` (see
+  [`status-owns-the-turn.md`](status-owns-the-turn.md)), and a dead session with
+  stale open runs reads idle instead of in progress forever. The "no agent
+  process in the pane" reap path is unchanged, but it is now gated through
+  `pane_is_live()`: a tagged pane with no agent descendant is a leftover shell,
+  not a live session, while an empty process snapshot (a failed or timed-out
+  `ps`) is *unknown* and falls back to the tag-only answer rather than declaring
+  every session dead and reaping every hidden pane.
 - Slash-command echoes (`<command-...>`) are not turns, so `/model` after an
   `end_turn` leaves the session complete; a command with args still supplies
   the title, a bare one does not.

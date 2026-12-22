@@ -346,8 +346,8 @@ the panel reaps the hidden pane after a short refresh grace period. Switching
 away always starts that grace period instead of killing from a file-only
 completion; the JSONL can lag the process. A Claude Code session with open
 background tasks (announced in tool results, closed by a `<task-notification>`)
-is not reaped even after a terminal reason. The visible session is never
-auto-reaped.
+or with work still running is not reaped even after a terminal reason. The
+visible session is never auto-reaped.
 
 If a hidden agent exits on its own, the panel detects that the pane has no live
 descendant agent process and removes the leftover shell and window. If a session
@@ -387,7 +387,9 @@ no header: the first entry carrying `sessionId`, `cwd`, and `timestamp` supplies
 the identity. `user` and `assistant` entries wrap an Anthropic message
 (`stop_reason` in snake_case), and `summary` / `last-prompt` entries supply a
 title or prompt reminder. Entries with `isSidechain: true` belong to subagents
-and are ignored for status and preview.
+and are ignored for status and preview. The panel also reads
+`~/.claude/sessions/<pid>.json`, where each running Claude Code process reports
+whether it is busy or only has background shells left.
 
 Status is inferred from the transcript and live processes (timestamps are UTC,
 rendered in the viewer's local zone):
@@ -401,11 +403,16 @@ rendered in the viewer's local zone):
 | done | `✓` dim |
 
 How each status is inferred, and the precedence between them, is in
-[`docs/architecture.md`](docs/architecture.md#data-flow). A hidden session that
-finishes a turn gets an in-memory attention mark, cleared when it is presented
-or starts a new turn and lost on restart. Attention never keeps a pane process
-alive. Transcripts are cached by path, mtime and size, so the refresh stays
-cheap.
+[`docs/architecture.md`](docs/architecture.md#data-flow). A Claude Code session
+stays in progress while its background agents, tests or builds run, even after
+its own turn has ended. A dev server or watcher left running (`npm run dev`,
+`vite`, `docker compose up`, `--watch`) does not count, so that session shows
+needs input. The `✓` mark wins: a done session stays done even when its last
+entry errored, so `x` also works as a way to file a failed session away. A
+hidden session that finishes a turn gets an in-memory attention mark, cleared
+when it is presented or starts a new turn and lost on restart. Attention never
+keeps a pane process alive. Transcripts are cached by path, mtime and size, so
+the refresh stays cheap.
 
 ## Files
 

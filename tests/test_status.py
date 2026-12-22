@@ -200,7 +200,7 @@ class StatusTests(unittest.TestCase):
             panel.session_status(s, False, False, False), "idle"
         )
 
-    def test_precedence_error_done_progress_needs_input_idle(self):
+    def test_precedence_done_error_progress_needs_input_idle(self):
         pending = session(role="user", stop=None)
         failed = session(role="user", stop=None, error=True)
         cases = [
@@ -208,7 +208,8 @@ class StatusTests(unittest.TestCase):
             (pending, True, False, False, "in_progress"),
             (pending, True, True, False, "done"),
             (pending, True, True, True, "done"),
-            (failed, True, True, True, "error"),
+            (failed, True, True, True, "done"),
+            (failed, True, False, False, "error"),
         ]
         for s, live, done, attention, expected in cases:
             with self.subTest(live=live, done=done, attention=attention,
@@ -256,6 +257,185 @@ class StatusTests(unittest.TestCase):
             s = panel.session_index(groups)["s"]
             self.assertFalse(panel.attention_active("s"))
             self.assertEqual(s.status, "idle")
+
+
+class BusyRegistryTests(unittest.TestCase):
+    """Claude's `sessions/<pid>.json` keeps background agents in progress."""
+
+    SID = "11111111-2222-3333-4444-555555555555"
+
+    def setUp(self):
+        panel.core._ATTENTION.clear()
+        self.addCleanup(panel.core._ATTENTION.clear)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "sessions").mkdir()
+        project = self.root / "projects" / "-p"
+        project.mkdir(parents=True)
+        base = {"sessionId": self.SID, "cwd": "/p",
+                "timestamp": "2026-10-23T04:26:42.000Z"}
+        (project / f"{self.SID}.jsonl").write_text("".join(
+            json.dumps({**base, "type": role, "message": message}) + "\n"
+            for role, message in (
+                ("user", {"role": "user", "content": "go"}),
+                ("assistant", {"role": "assistant", "stop_reason": "end_turn",
+                               "content": [{"type": "text", "text": "ok"}]}),
+            )))
+        for target, name, value in (
+            (panel.core, "CLAUDE_SESSIONS_DIR", str(self.root / "projects")),
+            (panel.core, "PI_SESSIONS_DIR", str(self.root / "pi")),
+            (panel.state, "STATE_DIR", str(self.root / "state")),
+            (panel.state, "_goals_cache", None),
+        ):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def report(self, status: str | None, pid: int = 42) -> None:
+        record = {"pid": pid, "sessionId": self.SID}
+        if status:
+            record["status"] = status
+        (self.root / "sessions" / f"{pid}.json").write_text(json.dumps(record))
+
+    def load(self, procs=None, panes=()):
+        if procs is None:
+            procs = [panel.Proc(42, 1, f"claude --resume {self.SID}")]
+        with mock.patch.object(panel.procs, "process_table",
+                               return_value=procs), \
+                mock.patch.object(panel.tmuxctl, "managed_panes",
+                                  return_value=list(panes)):
+            groups = panel.load_groups()
+        return groups, panel.session_index(groups)[self.SID]
+
+    def test_only_busy_keeps_a_finished_turn_in_progress(self):
+        for status, expected in (
+            ("busy", "in_progress"),
+            ("idle", "needs_input"),
+            (None, "needs_input"),  # a version that reports no status
+        ):
+            with self.subTest(status=status):
+                self.report(status)
+                self.assertEqual(self.load()[1].status, expected)
+
+    def shell(self, command: str, pid: int = 50) -> panel.Proc:
+        """A background shell as `ps` prints Claude's wrapper."""
+        quoted = "'" + command.replace("'", "'\"'\"'") + "'"
+        return panel.Proc(pid, 42, (
+            "/bin/zsh -c source /u/.claude/shell-snapshots/snapshot-zsh-a.sh "
+            "2>/dev/null || true && { \\builtin unalias -- 'which'; } "
+            f">/dev/null 2>&1 || true && eval {quoted} < /dev/null "
+            "&& pwd -P >| /tmp/claude-1-cwd").replace("\n", "\\012"))
+
+    def test_background_shell_is_work_unless_only_servers_are_left(self):
+        self.report("shell")
+        claude = panel.Proc(42, 1, f"claude --resume {self.SID}")
+        mcp = panel.Proc(60, 42, "npm run dev")  # not one of Claude's shells
+        tests = self.shell("cd /p && npm run test:ui 2>&1 | tail -5")
+        server = self.shell("echo 'it''s up'\nnpm run dev", 51)
+        for name, shells, expected in (
+            ("tests", [tests], "in_progress"),
+            ("server", [server], "needs_input"),
+            ("server beside mcp", [server, mcp], "needs_input"),
+            ("tests and server", [tests, server], "in_progress"),
+            ("no shell found", [mcp], "in_progress"),
+            ("unparsable", [panel.Proc(
+                50, 42, "zsh -c source /x/shell-snapshots/s.sh && eval 'x")],
+             "in_progress"),
+        ):
+            with self.subTest(name):
+                self.assertEqual(
+                    self.load([claude, *shells])[1].status, expected)
+
+    def test_server_commands(self):
+        for command in (
+            "npm run dev", "cd fe && PORT=3000 npm run dev > out.log 2>&1 &",
+            "pnpm --filter web dev", "npm --prefix fe run start:local",
+            "yarn start", "npx vite", "vite --port 3000", "npx next dev -p 1",
+            "nohup npm run dev 2>&1 | tee dev.log", "npm run test:watch",
+            "npx tsc --noEmit --watch", "docker compose up",
+            "docker compose -f dev.yml up api", "python3 -m http.server 80",
+            "python manage.py runserver", "(cd api; uvicorn app:app)",
+            "npm run dev & wait",
+        ):
+            with self.subTest(command):
+                self.assertTrue(panel.is_server_command(command))
+        for command in (
+            "", "npm test", "npm run test:ui:real-stack -- --area circles",
+            "npm run typecheck", "npm run build:dev", "npx vite build",
+            "npx next build", "npm run dev & npx playwright test",
+            "npm run dev-check", "timeout 60 npm run dev",
+            "npm run dev && echo finished", "docker compose up -d",
+            "docker compose up --wait api", "npx vitest run --watch=false",
+            "gh pr checks --watch", "python3 -m unittest",
+            'until ! pgrep -f "npm run dev"; do sleep 3; done',
+        ):
+            with self.subTest(command):
+                self.assertFalse(panel.is_server_command(command))
+
+    def test_hidden_pane_with_tests_running_is_not_reaped(self):
+        self.report("shell")
+        pane = panel.PaneInfo("%1", "@1", panel.BG_SESSION, 41, self.SID)
+        procs = [panel.Proc(41, 1, "zsh"),
+                 panel.Proc(42, 41, f"claude --resume {self.SID}"),
+                 self.shell("npm test")]
+        groups, s = self.load(procs, [pane])
+        with mock.patch.object(panel.tmuxctl, "kill_pane") as kill:
+            panel.reap_hidden([pane], groups, procs, {"%1": 0.0})
+        kill.assert_not_called()
+        self.assertEqual(s.status, "in_progress")
+
+    def test_busy_follows_the_registry_while_the_transcript_is_cached(self):
+        self.report("busy")
+        self.assertEqual(self.load()[1].status, "in_progress")
+        self.report("idle")
+        self.assertEqual(self.load()[1].status, "needs_input")
+
+    def test_busy_process_without_a_session_argument_is_live(self):
+        self.report("busy")
+        _, s = self.load([panel.Proc(42, 1, "claude")])
+        self.assertEqual(s.status, "in_progress")
+
+    def test_leftover_report_from_a_dead_or_reused_pid_is_ignored(self):
+        self.report("busy")
+        for procs in ([panel.Proc(7, 1, "zsh")], [panel.Proc(42, 1, "vim")]):
+            with self.subTest(procs=procs):
+                self.assertEqual(self.load(procs)[1].status, "idle")
+
+    def test_unknown_snapshot_keeps_busy_only_for_a_tagged_pane(self):
+        self.report("busy")
+        self.assertEqual(self.load([])[1].status, "idle")
+        pane = panel.PaneInfo("%1", "@1", panel.BG_SESSION, 41, self.SID)
+        self.assertEqual(self.load([], [pane])[1].status, "in_progress")
+
+    def test_malformed_reports_are_skipped(self):
+        for text in ("", "{", "[]", '{"status": "busy"}'):
+            with self.subTest(text=text):
+                (self.root / "sessions" / "42.json").write_text(text)
+                self.assertEqual(self.load()[1].status, "needs_input")
+
+    def test_open_question_needs_input_even_when_busy(self):
+        s = session(stop="tool_use")
+        s.busy = s.awaiting_input = True
+        self.assertEqual(
+            panel.session_status(s, True, False, False), "needs_input")
+
+    def test_busy_hidden_pane_is_not_reaped_or_deletable(self):
+        self.report("busy")
+        pane = panel.PaneInfo("%1", "@1", panel.BG_SESSION, 41, self.SID)
+        procs = [panel.Proc(41, 1, "zsh"),
+                 panel.Proc(42, 41, f"claude --resume {self.SID}")]
+        for status, kills in (("busy", 0), ("idle", 1)):
+            with self.subTest(status=status), \
+                    mock.patch.object(panel.tmuxctl, "kill_pane") as kill:
+                self.report(status)
+                groups, s = self.load(procs, [pane])
+                panel.reap_hidden([pane], groups, procs, {"%1": 0.0})
+                self.assertEqual(kill.call_count, kills)
+                if status == "busy":
+                    self.assertEqual(s.status, "in_progress")
+                    self.assertEqual(panel.busy_reason(s, [pane], procs),
+                                     "background work is still open")
 
 
 class AskUserQuestionTests(unittest.TestCase):
@@ -401,6 +581,31 @@ class SessionStoreTests(unittest.TestCase):
             text = "\n".join(panel.main.list_lines(groups))
             self.assertIn("[done", text)
             self.assertIn("✓", text)
+
+    def test_error_session_marked_done_stays_done(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "e.jsonl"
+            write_pi(path, "e", role="assistant", stop="error")
+            s = panel.read_session(str(path), "pi")
+            self.assertTrue(s.last_error)
+            self.assertEqual(
+                panel.session_status(s, False, False, False), "error"
+            )
+            self.assertTrue(panel.toggle_session_done(s))
+            with mock.patch.object(panel.status, "session_files",
+                                   return_value=[(str(path), "pi")]), \
+                    mock.patch.object(panel.procs, "process_table", return_value=[]), \
+                    mock.patch.object(panel.tmuxctl, "managed_panes", return_value=[]), \
+                    mock.patch.object(panel.procs, "running_session_processes",
+                                      return_value={}), \
+                    mock.patch.object(panel.state, "_goals_cache", None):
+                groups = panel.load_groups()
+            got = panel.session_index(groups)["e"]
+            self.assertEqual(got.status, "done")
+            self.assertTrue(got.done)
+            text = "\n".join(panel.main.list_lines(groups))
+            self.assertIn("✓", text)
+            self.assertNotIn("✗", text)
 
     def test_wrong_shape_counts_as_corrupt(self):
         self.file.parent.mkdir(parents=True)

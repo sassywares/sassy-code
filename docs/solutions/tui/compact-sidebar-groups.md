@@ -40,7 +40,7 @@ between groups.
   appended even when they sort past the current tier, so live work is never
   hidden. The hidden count adjusts to the rows actually drawn. The panel has
   five statuses — in progress, needs input, idle, error, done — merged with
-  precedence `error > done > in progress > needs input > idle`; only an
+  precedence `done > error > in progress > needs input > idle`; only an
   in-progress session is pulled through a tier.
 - A `more` row carries `(hidden, all_shown)` (a `goal_more` row prefixes its
   goal). It is emitted whenever something is hidden or the tier level is above

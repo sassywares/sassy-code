@@ -152,6 +152,9 @@ class Session:
     open_tasks: frozenset[str] = frozenset()
     # A queued input (e.g. a task notification) the main thread has not acted on.
     queued_input: bool = False
+    # Claude Code has an agent, tests or a build running (its live registry,
+    # `procs.working_claude_sessions`). Set per refresh, never by a parser.
+    busy: bool = False
 
     @property
     def title(self) -> str:
@@ -165,12 +168,13 @@ class Session:
     def is_complete(self) -> bool:
         """True once the latest turn has a terminal assistant stop reason.
 
+        A `busy` session is never complete, whatever its transcript says.
         Background bookkeeping (`open_tasks`, `queued_input`) belongs here,
         not in `pending_turn()`: a running background run must never let a
         hidden pane be reaped, but it does not keep the main thread's turn
         unresolved for status.
         """
-        if self.open_tasks or self.queued_input:
+        if self.busy or self.open_tasks or self.queued_input:
             return False  # background work outlives the main thread's turn
         if self.last_role in ("user", "toolResult"):
             return False
