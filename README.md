@@ -55,6 +55,12 @@ At least one harness must be installed; the panel shows an empty list for a stor
 it cannot find. Runs on macOS and Linux (including WSL), and needs no Python
 packages beyond the standard library.
 
+Pi needs no profile setup. When starting or resuming Pi in a fresh pane, the
+panel uses `~/.pi/profiles-bin/pi` if it is an executable file, even if it is
+not on the panel's `PATH`. That optional shim handles account routing and login.
+Otherwise the panel runs `pi` on `PATH` as before. If the shim fails, the panel
+doesn't retry with a different Pi. Already running sessions keep their account.
+
 ## Quick start
 
 Clone the repo and run the launcher:

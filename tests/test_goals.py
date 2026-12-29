@@ -7,7 +7,7 @@ import errno
 import json
 import os
 import re
-import shutil
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -1575,12 +1575,22 @@ class NewBoxTests(GoalStoreCase):
         self.assertEqual(panel.picker_start("claude", ["pi"]), 0)
 
     def test_installed_harnesses_follow_harness_order(self):
-        with mock.patch.object(
-            shutil, "which", side_effect=lambda k: k == "claude"
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(
+            os.environ, HOME=home, PATH=home, SASSY_CODE_NEW_HARNESS=""
         ):
+            claude = Path(home) / "claude"
+            claude.touch(mode=0o700)
+            shim = Path(home) / ".pi/profiles-bin/pi"
+            shim.mkdir(parents=True)
             self.assertEqual(panel.installed_harnesses(), ["claude"])
-        with mock.patch.object(shutil, "which", return_value="/x"):
+            shim.rmdir()
+            shim.symlink_to(Path(home) / "router")
+            self.assertEqual(panel.installed_harnesses(), ["claude"])
+            shim.touch(mode=0o600)
+            self.assertEqual(panel.default_harness(), "claude")
+            shim.chmod(0o700)
             self.assertEqual(panel.installed_harnesses(), list(panel.core.HARNESS))
+            self.assertEqual(panel.default_harness(), "pi")
 
     def test_key_handling_both_sections(self):
         state = panel.new_box_start(self.row("group"), self.BOTH)

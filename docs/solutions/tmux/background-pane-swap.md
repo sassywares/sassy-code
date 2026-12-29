@@ -83,10 +83,21 @@ End the session for good with `tmux kill-session -t sassy-code`. The launcher's
 trailing command only kills the panel pane, so a panel crash leaves the viewer,
 and the rebuild path adds a window and keeps the old one.
 
+## Launching Pi from a long-running panel
+
+Updating tmux's global `PATH` does not guarantee that a new pane uses it.
+The tmux client spawning the window can supply the panel's older `PATH`,
+so bare `pi` can bypass an installed account router. Check for the executable
+`~/.pi/profiles-bin/pi` on each launch and quote its path directly; don't
+change tmux's environment or retry with another account if the shim fails.
+Without that executable, keep bare `pi` so normal shell lookup still works.
+
 ## Prevention
 
 `tests/test_background.py` starts an isolated `tmux -L` server with
-`-f /dev/null` and a fake `pi` on PATH. It asserts that switching away leaves the
+`-f /dev/null`, a temporary home and a fake `pi` on PATH. It exercises new and
+resumed sessions with and without a shim when the client's PATH differs from
+the server's. It asserts that switching away leaves the
 old pane and PID alive, switching back uses the same pane, completed hidden
 panes are reaped after the grace period, orphan shells are removed when Pi
 exits, external sessions (including `--session-id`) are refused, quit keys only detach (session, panel, viewer and agent pids survive, a second

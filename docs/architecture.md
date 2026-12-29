@@ -56,6 +56,12 @@ displaced process keeps its scrollback, cwd and in-flight turn; nothing is
 respawned or killed to switch, and a session already running outside managed
 panes is refused rather than duplicated.
 
+For each new (`--session-id`) or resumed (`--session`) Pi process, `panes` checks
+for the executable `~/.pi/profiles-bin/pi` and uses its quoted absolute path
+or, if absent or not executable, bare `pi`. The shim also counts as installed
+for harness selection. Only the shim decides which account to use, from the
+environment and the project cwd passed to tmux.
+
 ## Modules
 
 `panel/__init__.py` re-exports every non-app module for reads; it never imports
@@ -75,7 +81,7 @@ reached as `panel.main.<name>`.
 | `state.py` | 505 | `STATE_DIR`, the legacy state-file migration, read/write `current`, and the JSON stores (`goals.json`, `sessions.json`, `trash/index.json`) with validation, atomic writes, mtime+size caches, corrupt-file guards and done marks. |
 | `goals.py` | 698 | Goal records and loading, `parentSession` inheritance, create/rename/done/delete/move/filing, tree queries and rollup, hints, `new_session_plan`, `new_box_goal_action`, `new_box_sections`, `should_open_new_box`, and delete/restore snapshots of goal membership. |
 | `tmuxctl.py` | 230 | Pure tmux plumbing: `tmux()`, pane queries, `layout_panes`, `managed_panes`, `viewer_pane_id`, `panel_pane_for`, tags, swap, focus, `send_reload`, `_spawn_bg_window`. No policy, no liveness decision. |
-| `panes.py` | 397 | Harness data and spawn helpers, session index/switch, liveness (`pane_has_agent`, `pane_is_live`, `pane_switch_target`), adoption, `visible_layout`, `refresh_hidden`, `reap_hidden`, `reload_managed_panes`. |
+| `panes.py` | 412 | Harness data and spawn helpers, session index/switch, liveness (`pane_has_agent`, `pane_is_live`, `pane_switch_target`), adoption, `visible_layout`, `refresh_hidden`, `reap_hidden`, `reload_managed_panes`. |
 | `status.py` | 188 | `pending_turn`, `session_status`, `session_files`/`read_session` with the parse cache, `load_groups`. |
 | `trash.py` | 729 | The delete preflight (`busy_reason`), the `SIGTERM`-only stop, trash load/prune/purge, `delete_session`, the `delete_subtree` cascade transaction, `restore_entry`, pane cleanup and the picker filter. |
 | `rows.py` | 496 | Recency, `canonical_group_names`, the tier map and limits, `GoalPlan`/`plan_goal`, `rows_for`, `row_key`. |

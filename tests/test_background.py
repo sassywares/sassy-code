@@ -81,8 +81,9 @@ class BackgroundLifecycleTests(unittest.TestCase):
 
         self.old_env = {
             key: os.environ.get(key)
-            for key in ("TMUX", "TMUX_PANE", "PATH")
+            for key in ("TMUX", "TMUX_PANE", "PATH", "HOME")
         }
+        os.environ["HOME"] = str(self.tmp)
         self.procs = []
         self.label = f"sassy-test-{os.getpid()}-{self.counter}"
         self.start_server()
@@ -536,6 +537,54 @@ class BackgroundLifecycleTests(unittest.TestCase):
         # for input; the successor is still mid-tool-use.
         self.assertEqual(sessions["old"].status, "needs_input")
         self.assertEqual(sessions["new"].status, "in_progress")
+
+    def test_pi_launches_prefer_home_shim_over_stale_client_path(self):
+        home = self.tmp / "user's home"
+        shim = home / ".pi/profiles-bin/pi"
+        shim.parent.mkdir(parents=True)
+        cwd = self.tmp / "project's folder"
+        cwd.mkdir()
+        os.environ["HOME"] = str(home)
+        self.tmux("set-environment", "-g", "HOME", str(home))
+        self.tmux("set-environment", "-g", "PATH", f"{shim.parent}:{os.environ['PATH']}")
+        self.assertEqual(shutil.which("pi"), str(self.fake_pi))
+
+        def recorder(path, source):
+            path.write_text(
+                "#!/bin/sh\n"
+                f"printf '%s\\n' {source} \"$(pwd -P)\" \"$@\" >> \"$HOME/$2.log\"\n"
+                "exit 1\n"
+            )
+            path.chmod(0o755)
+
+        def check_launches(source, suffix=""):
+            for flag in ("--session-id", "--session"):
+                with self.subTest(source=source, suffix=suffix, flag=flag):
+                    sid = source + suffix + flag
+                    if flag == "--session-id":
+                        pane = panel.spawn_new_session_pane(str(cwd), sid)
+                    else:
+                        self.write_session(sid, cwd=str(cwd))
+                        _, session = self.group_session(sid)
+                        pane = panel.spawn_session_pane(session)
+                    self.assertEqual(self.pane_by_id(pane).tag, sid)
+                    # Wait for the trailing shell: a failed shim must not be
+                    # retried through the other Pi before the shell starts.
+                    self.tmux("send-keys", "-t", pane,
+                              f'echo done > "$HOME/{sid}.done"', "Enter")
+                    self.assertTrue(self.wait_for_file(home / f"{sid}.done"))
+                    self.assertEqual(
+                        (home / f"{sid}.log").read_text().splitlines(),
+                        [source, str(cwd.resolve()), flag, sid],
+                    )
+
+        for source, path in (("path", self.fake_pi), ("shim", shim)):
+            recorder(path, source)
+            check_launches(source)
+
+        # Neither the panel nor tmux can now find the installed shim by PATH.
+        self.tmux("set-environment", "-g", "PATH", os.environ["PATH"])
+        check_launches("shim", "-off-path")
 
     def test_new_session_preserves_previous_working_session(self):
         self.write_session("old", "toolUse")

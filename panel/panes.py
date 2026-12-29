@@ -19,9 +19,20 @@ from panel import procs as _procs
 from panel.core import Group, PaneInfo, Proc, Session
 
 
+def _pi_shim() -> str | None:
+    """Check at launch time: the panel's PATH can predate pi-profiles."""
+    shim = os.path.expanduser("~/.pi/profiles-bin/pi")
+    if os.path.isabs(shim) and os.path.isfile(shim) and os.access(shim, os.X_OK):
+        return shim
+    return None
+
+
 def installed_harnesses() -> list[str]:
-    """Harness keys whose executable is on PATH, in `HARNESS` order."""
-    return [key for key in core.HARNESS_KEYS if shutil.which(key)]
+    """Available harnesses, in `HARNESS` order."""
+    return [
+        key for key in core.HARNESS_KEYS
+        if shutil.which(key) or (key == "pi" and _pi_shim())
+    ]
 
 
 def default_harness() -> str:
@@ -36,11 +47,15 @@ def default_harness() -> str:
     return next(iter(installed_harnesses()), core.DEFAULT_HARNESS)
 
 
+def _pi_invoke(flag: str, session_id: str) -> str:
+    return shlex.join([_pi_shim() or "pi", flag, session_id])
+
+
 def session_invoke(s: Session) -> str:
     """The command that resumes *s* in a fresh pane."""
     if s.harness == "claude":
         return f"claude --resume {shlex.quote(s.id)}"
-    return f"pi --session {shlex.quote(s.id)}"
+    return _pi_invoke("--session", s.id)
 
 
 def spawn_session_pane(s: Session) -> str:
@@ -57,7 +72,7 @@ def spawn_new_session_pane(
     if harness == "claude":
         invoke = f"claude --session-id {shlex.quote(session_id)}"
     else:
-        invoke = f"pi --session-id {shlex.quote(session_id)}"
+        invoke = _pi_invoke("--session-id", session_id)
     return _tmux._spawn_bg_window(cwd, _tmux._pane_command(invoke), tag=session_id)
 
 
