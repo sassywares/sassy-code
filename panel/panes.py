@@ -21,9 +21,21 @@ from panel.core import Group, PaneInfo, Proc, Session
 
 def _pi_shim() -> str | None:
     """Check at launch time: the panel's PATH can predate pi-profiles."""
-    shim = os.path.expanduser("~/.pi/profiles-bin/pi")
-    if os.path.isabs(shim) and os.path.isfile(shim) and os.access(shim, os.X_OK):
-        return shim
+    root = os.environ.get("PI_PROFILES_STATE_DIR")
+    if root:
+        if ":" in root or ".." in root.split("/"):
+            return None
+        if root.startswith("~/"):
+            root = os.path.expanduser(root)
+        candidates = (os.path.join(root, "bin", "pi"),)
+    else:
+        candidates = (
+            os.path.expanduser("~/.sassywares/pi-profiles/bin/pi"),
+            os.path.expanduser("~/.pi/profiles-bin/pi"),
+        )
+    for shim in candidates:
+        if os.path.isabs(shim) and os.path.isfile(shim) and os.access(shim, os.X_OK):
+            return shim
     return None
 
 
@@ -48,7 +60,13 @@ def default_harness() -> str:
 
 
 def _pi_invoke(flag: str, session_id: str) -> str:
-    return shlex.join([_pi_shim() or "pi", flag, session_id])
+    shim = _pi_shim()
+    if not shim:
+        return shlex.join(["pi", flag, session_id])
+    # The pane inherits tmux's environment, not necessarily the panel's.
+    key = "PI_PROFILES_STATE_DIR"
+    state = [f"{key}={os.path.dirname(os.path.dirname(shim))}"] if os.environ.get(key) else ["-u", key]
+    return shlex.join(["/usr/bin/env", *state, shim, flag, session_id])
 
 
 def session_invoke(s: Session) -> str:
