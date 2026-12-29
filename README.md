@@ -55,11 +55,19 @@ At least one harness must be installed; the panel shows an empty list for a stor
 it cannot find. Runs on macOS and Linux (including WSL), and needs no Python
 packages beyond the standard library.
 
-Pi needs no profile setup. When starting or resuming Pi in a fresh pane, the
-panel uses `~/.pi/profiles-bin/pi` if it is an executable file, even if it is
-not on the panel's `PATH`. That optional shim handles account routing and login.
-Otherwise the panel runs `pi` on `PATH` as before. If the shim fails, the panel
-doesn't retry with a different Pi. Already running sessions keep their account.
+Pi needs no profile setup. For a new or resumed Pi session in a fresh pane,
+the panel looks for an executable account router at
+`~/.sassywares/pi-profiles/bin/pi`, then the legacy `~/.pi/profiles-bin/pi`,
+even if neither is on `PATH`.
+
+To use a different directory, set `PI_PROFILES_STATE_DIR` to an absolute path
+or a path starting with `~/`, without colons or `..` components. A nonempty
+override replaces both lookups with `<directory>/bin/pi`; an empty value
+keeps the defaults. The panel sets the expanded override or clears a stale
+tmux value for the shim command only. If the override is
+invalid or no executable shim is found, the panel runs bare `pi` on `PATH`.
+It never retries a failed shim with another Pi or changes a running session's
+account.
 
 ## Quick start
 

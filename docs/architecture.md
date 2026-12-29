@@ -56,11 +56,15 @@ displaced process keeps its scrollback, cwd and in-flight turn; nothing is
 respawned or killed to switch, and a session already running outside managed
 panes is refused rather than duplicated.
 
-For each new (`--session-id`) or resumed (`--session`) Pi process, `panes` checks
-for the executable `~/.pi/profiles-bin/pi` and uses its quoted absolute path
-or, if absent or not executable, bare `pi`. The shim also counts as installed
-for harness selection. Only the shim decides which account to use, from the
-environment and the project cwd passed to tmux.
+Harness selection and each new (`--session-id`) or resumed (`--session`) Pi
+process share `panes._pi_shim()`. It checks `~/.sassywares/pi-profiles/bin/pi`
+then `~/.pi/profiles-bin/pi`. A nonempty `PI_PROFILES_STATE_DIR` replaces both
+with its own `bin/pi` (absolute or `~/` roots only). Launch uses the quoted
+absolute path of the first executable file or bare `pi` if none qualifies.
+`panes._pi_invoke()` sets the selected absolute state root or unsets the
+variable for default lookups on the shim process, not the tmux session.
+Only the shim decides which account to use, from the environment and the
+project cwd passed to tmux.
 
 ## Modules
 

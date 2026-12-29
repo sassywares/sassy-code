@@ -103,10 +103,14 @@ doesn't depend on guessing a delay.
 
 Updating tmux's global `PATH` does not guarantee that a new pane uses it.
 The tmux client spawning the window can supply the panel's older `PATH`,
-so bare `pi` can bypass an installed account router. Check for the executable
-`~/.pi/profiles-bin/pi` on each launch and quote its path directly; don't
-change tmux's environment or retry with another account if the shim fails.
-Without that executable, keep bare `pi` so normal shell lookup still works.
+so bare `pi` can bypass an installed account router. Check for an executable
+`~/.sassywares/pi-profiles/bin/pi` then the legacy `~/.pi/profiles-bin/pi` on
+each launch. A nonempty `PI_PROFILES_STATE_DIR` replaces both lookups: never
+try another profile store if its `bin/pi` is missing. The shim reads its root
+from the environment, not its own path. Quote the absolute shim path and pin
+the root (or unset the variable for default lookup) on that command only;
+don't change tmux's environment or retry if the shim fails.
+Without an executable shim, keep bare `pi` for normal shell lookup.
 
 ## Prevention
 

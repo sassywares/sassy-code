@@ -85,8 +85,9 @@ class BackgroundLifecycleTests(unittest.TestCase):
 
         self.old_env = {
             key: os.environ.get(key)
-            for key in ("TMUX", "TMUX_PANE", "PATH", "HOME")
+            for key in ("TMUX", "TMUX_PANE", "PATH", "HOME", "PI_PROFILES_STATE_DIR")
         }
+        os.environ.pop("PI_PROFILES_STATE_DIR", None)
         os.environ["HOME"] = str(self.tmp)
         self.procs = []
         self.label = f"sassy-test-{os.getpid()}-{self.counter}"
@@ -723,19 +724,25 @@ class BackgroundLifecycleTests(unittest.TestCase):
 
     def test_pi_launches_prefer_home_shim_over_stale_client_path(self):
         home = self.tmp / "user's home"
-        shim = home / ".pi/profiles-bin/pi"
-        shim.parent.mkdir(parents=True)
+        home.mkdir()
+        shim = home / ".sassywares/pi-profiles/bin/pi"
+        legacy = home / ".pi/profiles-bin/pi"
+        custom = home / "custom state/bin/pi"
         cwd = self.tmp / "project's folder"
         cwd.mkdir()
         os.environ["HOME"] = str(home)
         self.tmux("set-environment", "-g", "HOME", str(home))
+        stale = str(home / "stale state")
+        self.tmux("set-environment", "-g", "PI_PROFILES_STATE_DIR", stale)
         self.tmux("set-environment", "-g", "PATH", f"{shim.parent}:{os.environ['PATH']}")
         self.assertEqual(shutil.which("pi"), str(self.fake_pi))
 
         def recorder(path, source):
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
                 "#!/bin/sh\n"
-                f"printf '%s\\n' {source} \"$(pwd -P)\" \"$@\" >> \"$HOME/$2.log\"\n"
+                f"printf '%s\\n' {source} \"$(pwd -P)\" \"$@\" "
+                "\"${PI_PROFILES_STATE_DIR-unset}\" >> \"$HOME/$2.log\"\n"
                 "exit 1\n"
             )
             path.chmod(0o755)
@@ -758,16 +765,23 @@ class BackgroundLifecycleTests(unittest.TestCase):
                     self.assertTrue(self.wait_for_file(home / f"{sid}.done"))
                     self.assertEqual(
                         (home / f"{sid}.log").read_text().splitlines(),
-                        [source, str(cwd.resolve()), flag, sid],
+                        [source, str(cwd.resolve()), flag, sid,
+                         {"path": stale, "custom": str(custom.parent.parent)}.get(source, "unset")],
                     )
 
-        for source, path in (("path", self.fake_pi), ("shim", shim)):
+        for source, path in (("path", self.fake_pi), ("legacy", legacy), ("shim", shim)):
             recorder(path, source)
             check_launches(source)
 
         # Neither the panel nor tmux can now find the installed shim by PATH.
         self.tmux("set-environment", "-g", "PATH", os.environ["PATH"])
+        self.tmux("set-environment", "-t", panel.BG_SESSION, "PI_PROFILES_STATE_DIR", stale)
         check_launches("shim", "-off-path")
+
+        os.environ["PI_PROFILES_STATE_DIR"] = "~/custom state"
+        check_launches("path", "-missing-override")
+        recorder(custom, "custom")
+        check_launches("custom")
 
     def test_new_session_preserves_previous_working_session(self):
         self.write_session("old", "toolUse")

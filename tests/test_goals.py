@@ -1578,9 +1578,10 @@ class NewBoxTests(GoalStoreCase):
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(
             os.environ, HOME=home, PATH=home, SASSY_CODE_NEW_HARNESS=""
         ):
+            os.environ.pop("PI_PROFILES_STATE_DIR", None)
             claude = Path(home) / "claude"
             claude.touch(mode=0o700)
-            shim = Path(home) / ".pi/profiles-bin/pi"
+            shim = Path(home) / ".sassywares/pi-profiles/bin/pi"
             shim.mkdir(parents=True)
             self.assertEqual(panel.installed_harnesses(), ["claude"])
             shim.rmdir()
@@ -1591,6 +1592,34 @@ class NewBoxTests(GoalStoreCase):
             shim.chmod(0o700)
             self.assertEqual(panel.installed_harnesses(), list(panel.core.HARNESS))
             self.assertEqual(panel.default_harness(), "pi")
+
+    def test_pi_shim_override_is_exclusive_and_never_relative(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(
+            os.environ, HOME=home, PATH=home, PI_PROFILES_STATE_DIR=""
+        ):
+            default = Path(home) / ".sassywares/pi-profiles/bin/pi"
+            legacy = Path(home) / ".pi/profiles-bin/pi"
+            custom = Path(home) / "custom state/bin/pi"
+            for shim in (legacy, default, custom):
+                shim.parent.mkdir(parents=True)
+                shim.touch(mode=0o700)
+            self.assertEqual(panel.panes._pi_shim(), str(default))
+            default.chmod(0o600)
+            self.assertEqual(panel.panes._pi_shim(), str(legacy))
+
+            root = custom.parent.parent
+            os.environ["PI_PROFILES_STATE_DIR"] = str(root)
+            self.assertEqual(panel.panes._pi_shim(), str(custom))
+            colon = Path(home) / "bad:state"
+            colon.symlink_to(root)
+            for invalid in (os.path.relpath(root), str(colon), "~/bad:state",
+                            f"{root}/../custom state", "~/custom state/../custom state"):
+                with self.subTest(invalid=invalid):
+                    os.environ["PI_PROFILES_STATE_DIR"] = invalid
+                    self.assertEqual(panel.installed_harnesses(), [])
+            os.environ["PI_PROFILES_STATE_DIR"] = "~/custom state"
+            custom.chmod(0o600)
+            self.assertEqual(panel.installed_harnesses(), [])
 
     def test_key_handling_both_sections(self):
         state = panel.new_box_start(self.row("group"), self.BOTH)
