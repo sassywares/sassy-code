@@ -359,10 +359,13 @@ background tasks (announced in tool results, closed by a `<task-notification>`)
 or with work still running is not reaped even after a terminal reason. The
 visible session is never auto-reaped.
 
-If a hidden agent exits on its own, the panel detects that the pane has no live
-descendant agent process and removes the leftover shell and window. If a session
-is already running outside managed panes, `Enter` is refused with a warning
-until that external process exits.
+If a hidden agent exits on its own, the panel removes the leftover shell and
+window. If you reopen a session while its reaped agent is still exiting,
+press `Enter` or double-click just once. The panel stays responsive and retries
+on idle refreshes for up to 10 seconds. It also waits if it can't check for a
+running copy before starting one. Another key, click, scroll or leaving the
+panel cancels the request. A copy running outside sassy-code still blocks
+reopening with a warning until it exits.
 
 On `q` (and `Ctrl-C`) nothing is moved or killed: your client just detaches from
 the `sassy-code` tmux session. The panel, viewer and every agent keep running,

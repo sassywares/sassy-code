@@ -173,8 +173,17 @@ def request_new_session(pane_id: str) -> bool:
     return tmux_ok(tmux("send-keys", "-t", panel_id, "-l", core.NEW_NO_PICKER_KEY))
 
 
-def kill_pane(pane_id: str) -> None:
-    tmux("kill-pane", "-t", pane_id)
+def kill_pane(pane_id: str) -> bool:
+    return tmux_ok(tmux("kill-pane", "-t", pane_id))
+
+
+def panel_is_active(pane_id: str) -> bool:
+    """Is the panel still selected in an attached session's active window?"""
+    result = tmux(
+        "display-message", "-p", "-t", pane_id,
+        "#{pane_active} #{window_active} #{?session_attached,1,0}",
+    )
+    return tmux_ok(result) and result.stdout.strip() == "1 1 1"
 
 
 def focus(target: str) -> None:

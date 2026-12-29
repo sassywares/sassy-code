@@ -58,6 +58,8 @@ class App:
         self.collapsed: set[str] = set()
         self.expanded: dict[str, int] = {}
         self.reap_state: dict[str, float] = {}
+        self.pending: _actions.PendingPresentation | None = None
+        self.pending_until = 0.0
         self.message = ""
         self.message_until = 0.0
         self.drag = None  # session row held down for drag-to-move
@@ -189,6 +191,27 @@ class App:
         if self.presented != before:
             _state._write_state(self.presented)
 
+        pending = self.pending
+        if pending:
+            session = _panes.session_index(self.groups).get(pending.session_id)
+            tag = next((p.tag for p in panes if p.id == viewer), None)
+            if (
+                not session or session.cwd != pending.cwd
+                or highlight != ("session", pending.session_id, pending.cwd)
+                or tag != pending.viewer_tag
+            ):
+                self.cancel_pending()
+            elif time.monotonic() >= self.pending_until:
+                self.cancel_pending()
+                self.say("Timed out waiting to reopen session")
+            else:
+                self.present(session)
+
+    def cancel_pending(self) -> None:
+        if self.pending:
+            self.pending = None
+            self.message = ""
+
     def say(self, text: str, key=None) -> None:
         """Show *text* in the footer for a few seconds; select *key* if given.
 
@@ -203,8 +226,17 @@ class App:
     def present(self, row) -> None:
         """Present *row* and report it; shared by Enter and a double-click."""
         warning = _actions.present_session(
-            row, self.groups, self.target, self.reap_state
+            row, self.groups, self.target, self.reap_state, retry=self.pending
         )
+        if isinstance(warning, _actions.PendingPresentation):
+            if not self.pending:
+                self.pending = warning
+                self.pending_until = time.monotonic() + 10
+            self.say("Waiting to reopen session…")
+            return
+        self.cancel_pending()
+        if warning == "":
+            return
         if warning:
             self.message = f" {warning} "
             self.message_until = time.time() + 4
@@ -237,6 +269,7 @@ class App:
         client to detach, so q and Ctrl-C exit the panel instead. Further
         Ctrl-C taps while detaching are absorbed.
         """
+        self.cancel_pending()
         if not os.environ.get("TMUX"):
             return True
         for _ in range(3):
@@ -364,6 +397,8 @@ class App:
                 self.drag = None
             kind = _mouse.mouse_kind(bstate)
             _mouse.mouse_debug(bstate, _mx, my, kind)
+            if kind in ("wheel_up", "wheel_down", "press", "click", "release"):
+                self.cancel_pending()
             if kind in ("wheel_up", "wheel_down"):
                 fresh, self.wheel_last = _mouse.wheel_notch(
                     kind, time.time(), self.wheel_last
@@ -419,6 +454,8 @@ class App:
             # Motion, a zero bstate or button 2/3: never touch a held drag.
             return True
         self.drag = None  # any non-mouse key ends a held drag
+        if ch != curses.KEY_RESIZE:
+            self.cancel_pending()
         if ch in (curses.KEY_UP, ord("k")):
             self.cursor = max(0, self.cursor - 1)
         elif ch in (curses.KEY_DOWN, ord("j")):

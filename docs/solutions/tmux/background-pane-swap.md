@@ -3,7 +3,7 @@ title: Keep switched-away sessions alive by swapping panes instead of respawning
 category: tmux
 tags: [tmux, swap-pane, pane-options, background, lifecycle]
 created: 2026-10-17
-updated: 2026-10-18
+updated: 2026-12-29
 ---
 
 ## Problem
@@ -82,6 +82,22 @@ placeholders and then killed the session: it kept finding ways to lose agents.
 End the session for good with `tmux kill-session -t sassy-code`. The launcher's
 trailing command only kills the panel pane, so a panel crash leaves the viewer,
 and the rebuild path adds a window and keeps the old one.
+
+## Reopening while a reaped agent exits
+
+A successful `kill-pane` is not an exit notification. During a slow HUP
+handler the pane root can disappear from tmux while the very same descendant
+PID still advertises `--session` in `ps`. A fresh layout then correctly puts
+that PID outside every pane, but reporting an external copy is misleading.
+Waiting longer **before** killing the pane cannot close this gap.
+
+`reap_hidden` records the agents from the pre-kill snapshot only on success.
+`present_session` defers a resume rather than ignoring a matching PID: ignoring
+it would allow two writers. A second, unrelated outside PID still refuses the
+request. Keep this distinction out of deletion and never signal a process
+based on remembered ownership. `test_one_enter_reopens_after_reaped_agent_exits`
+holds the fake Pi in its HUP handler until the test releases it, so the race
+doesn't depend on guessing a delay.
 
 ## Launching Pi from a long-running panel
 
