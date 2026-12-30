@@ -61,8 +61,9 @@ shares, where a collapsed container shows its rollup mark instead. *Avoid: icon,
 **Present** — put a session in the viewer with a **swap** (`swap-pane -dZ`),
 which exchanges two panes and leaves their processes, scrollback and working
 directories intact. The displaced process moves to the background; an
-already-presented session is focused, not started again. The panel refuses to
-present a session running in an **external process** outside its managed panes.
+already-presented session is focused, not started again. An **external process**
+blocks presentation when it runs the same harness outside managed panes and
+selects the session for persistent use, not merely when it mentions the ID.
 If only the agent from a pane the panel just **reaped** is still exiting, the
 panel waits rather than treating it as external. *Avoid: resume, open, launch.*
 

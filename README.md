@@ -348,6 +348,13 @@ viewer. Nothing is respawned or killed to switch. The displaced viewer process
 is swapped into the background with its process, scrollback and cwd intact, and
 re-selecting a live session swaps the same pane back instead of duplicating it.
 
+For sessions running elsewhere, use the full session ID. If a short Pi ID
+later matches several sessions and none exactly, the panel can't tell which
+one is open and may start a second copy. `ps` can also make prompt text like
+`pi -p summarize --session abc-123` look like a real session selector, so the
+panel errs on the side of refusing. Put `--` before prompt text or, for a
+non-persistent Pi run, put `--no-session` before the prompt.
+
 For Pi, `/handoff`, `/fork` and `/clone` replace the session inside the same Pi
 process; when the switched session is in the viewer, the highlight and recorded
 current session follow the successor on the next refresh, and browsing another
@@ -374,6 +381,11 @@ on idle refreshes for up to 10 seconds. It also waits if it can't check for a
 running copy before starting one. Another key, click, scroll or leaving the
 panel cancels the request. A copy running outside sassy-code still blocks
 reopening with a warning until it exits.
+The warning requires the same harness and a session selector (a unique short ID
+also works for Pi). A log reader, a disposable request (`pi --no-session` or
+`claude --no-session-persistence`) or a session ID in text after `--` doesn't
+count. A non-interactive agent that writes the session still blocks reopening.
+Deletion is stricter: even a disposable agent naming the session can block it.
 
 On `q` (and `Ctrl-C`) nothing is moved or killed: your client just detaches from
 the `sassy-code` tmux session. The panel, viewer and every agent keep running,

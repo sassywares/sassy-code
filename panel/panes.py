@@ -282,6 +282,28 @@ def find_managed_pane(
     return None
 
 
+def external_writer_pids(
+    target: Session, groups: list[Group], panes: list[PaneInfo], procs: list[Proc],
+) -> set[int]:
+    """Outside writers that block presentation, including those still exiting."""
+    managed = managed_process_pids(panes, procs)
+    writers = set()
+    for p in procs:
+        if p.pid in managed:
+            continue
+        sid = _procs.presentation_session_id(p.command, target.harness)
+        if not sid or not target.id.startswith(sid):
+            continue
+        if sid == target.id:
+            writers.add(p.pid)
+        elif target.harness == "pi" and not any(
+            s.harness == "pi" and s.id != target.id and s.id.startswith(sid)
+            for group in groups for s in group.sessions
+        ):
+            writers.add(p.pid)
+    return writers
+
+
 def external_session_pids(
     session_id: str,
     panes: list[PaneInfo],

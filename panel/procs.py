@@ -81,77 +81,172 @@ def _tokens(command: str) -> list[str]:
         return command.split()
 
 
-def _is_shell_command_text(tokens: list[str], index: int) -> bool:
-    """True when tokens[index] is inside a shell's `-c` command string."""
-    for shell_index in range(index):
-        if os.path.basename(tokens[shell_index]) not in SHELL_PROCESS_NAMES:
-            continue
-        for option in tokens[shell_index + 1:index]:
-            if option.startswith("-") and "c" in option[1:]:
-                return True
-            if not option.startswith("-"):
+_JS_RUNTIMES = {"node", "bun", "deno"}
+_INTERPRETERS = SHELL_PROCESS_NAMES | _JS_RUNTIMES
+
+
+def _program_path(
+    tokens: list[str], start: int, *, script: bool = False,
+) -> tuple[str, int]:
+    """Read one executable or script path and return the next argument index."""
+    if start >= len(tokens):
+        return "", start
+    path = tokens[start]
+    at = start + 1
+    if not path.startswith(("/", "./", "../")):
+        return path, at
+    name = os.path.basename(path)
+    if not script and (name in _INTERPRETERS or name in core.HARNESS):
+        return path, at
+
+    # ps can flatten a directory like "/opt/node tools/bin". In script
+    # position even "node" can be a directory fragment, not the executable.
+    # Treat a bin directory's child as complete and bin/foo as a separate path.
+    for i in range(at, len(tokens)):
+        if tokens[i].startswith(("-", "/", "./", "../", "bin/", "sbin/")):
+            break
+        if os.path.basename(os.path.dirname(path)) in ("bin", "sbin"):
+            break
+        if path.endswith((".js", ".mjs", ".cjs", ".sh", ".py")):
+            break
+        if "/" in tokens[i]:
+            path = tokens[i]
+            at = i + 1
+    return " ".join(tokens[start:at]), at
+
+
+# Only skip options whose arity we know. In particular, shell -c, JS eval
+# and print modes do not put a script in the next argument.
+_JS_FLAGS = {"--no-warnings", "--trace-warnings", "--enable-source-maps"}
+_OPERANDS = {
+    "node": {
+        "-r", "--require", "--import", "--loader", "--experimental-loader",
+        "--max-old-space-size", "--conditions", "--env-file", "--title",
+    },
+    "bun": {"-r", "--require", "--preload", "--env-file", "--config"},
+    "deno": {"-c", "--config", "--import-map"},
+}
+_SHELL_OPERANDS = {"-o", "-O", "--rcfile", "--init-file"}
+
+
+def _script_index(program: str, tokens: list[str], at: int) -> int:
+    if program in ("bun", "deno") and at < len(tokens) and tokens[at] == "run":
+        at += 1
+    shell = program in SHELL_PROCESS_NAMES
+    operands = _OPERANDS.get(program, _SHELL_OPERANDS)
+    while at < len(tokens) and tokens[at].startswith("-"):
+        arg = tokens[at]
+        option, equals, _ = arg.partition("=")
+        if arg == "--":
+            return at + 1
+        if option in operands:
+            at += 1 if equals else 2
+        elif shell and re.fullmatch(r"-[euxlfp]+", arg):
+            at += 1
+        elif not shell and arg in _JS_FLAGS:
+            at += 1
+        elif program == "deno" and arg in ("-A", "--allow-all", "-r", "--reload"):
+            at += 1
+        else:
+            return len(tokens)
+    return at
+
+
+def _agent_program(tokens: list[str]) -> tuple[str | None, int]:
+    """Identify the harness and the start of its arguments, past any wrapper."""
+    at = 0
+    if tokens and os.path.basename(tokens[0]) == "env":
+        at = 1
+        while at < len(tokens):
+            arg = tokens[at]
+            if arg in ("-u", "--unset"):
+                at += 2
+            elif arg.startswith("PI_PROFILES_STATE_DIR=/") and re.match(
+                r"PI_PROFILES_STATE_DIR=(/.+?) \1/bin/pi(?: |$)", " ".join(tokens[at:])
+            ):
+                # The launcher's shim repeats the exact state directory, even
+                # when ps has dropped the quotes around both paths.
+                return "pi", next(
+                    (i + 1 for i in range(at + 1, len(tokens))
+                     if tokens[i].endswith("/bin/pi")), at + 1,
+                )
+            elif arg in ("-i", "--ignore-environment", "--") or re.match(r"\w+=", arg):
+                at += 1
+            else:
                 break
-    return False
 
+    path, at = _program_path(tokens, at)
+    program = os.path.basename(path)
+    if program not in _INTERPRETERS:
+        return (program if program in core.HARNESS else None), at
 
-def _runs_program(command: str, names: set[str]) -> bool:
-    """True when the command actually executes one of *names*.
-
-    tmux starts a pane command through a shell, so the pane's root process
-    command can contain `pi --session ...` or `claude --resume ...` even though
-    the live agent is a child. Shell `-c` text is not the executable.
-    """
-    tokens = _tokens(command)
-    for index, token in enumerate(tokens):
-        if os.path.basename(token) not in names:
-            continue
-        if not _is_shell_command_text(tokens, index):
-            return True
-    return False
-
-
-def command_is_pi(command: str) -> bool:
-    return _runs_program(command, {"pi"})
-
-
-def command_is_claude(command: str) -> bool:
-    # Native installs run `claude`; npm installs run
-    # `node .../@anthropic-ai/claude-code/cli.js`. A script or grep that merely
-    # mentions that path is not the agent, so the hint only counts when the
-    # executable is a JavaScript runtime.
-    if _runs_program(command, {"claude"}):
-        return True
-    tokens = _tokens(command)
-    for index, token in enumerate(tokens):
-        if os.path.basename(token) not in {"node", "bun", "deno"}:
-            continue
-        if _is_shell_command_text(tokens, index):
-            continue
-        if any(
-            "claude-code" in arg or "@anthropic-ai/claude" in arg
-            for arg in tokens[index + 1:]
-        ):
-            return True
-    return False
+    at = _script_index(program, tokens, at)
+    script, at = _program_path(tokens, at, script=True)
+    name = os.path.basename(script)
+    if name in core.HARNESS:
+        return name, at
+    if program in _JS_RUNTIMES and re.search(
+        r"(?:^|/)(?:claude-code|@anthropic-ai/claude)(?:/|$)", script
+    ):
+        return "claude", at
+    return None, at
 
 
 def command_harness(command: str) -> str | None:
-    """Which supported harness a process command belongs to, if any."""
-    if command_is_pi(command):
-        return "pi"
-    if command_is_claude(command):
-        return "claude"
-    return None
+    """Recognise the executable or an interpreter's script, not its arguments."""
+    return _agent_program(_tokens(command))[0]
+
+
+def command_is_pi(command: str) -> bool:
+    return command_harness(command) == "pi"
+
+
+def command_is_claude(command: str) -> bool:
+    return command_harness(command) == "claude"
+
+
+def _session_pattern(harness: str) -> re.Pattern:
+    return CLAUDE_SESSION_ARG_RE if harness == "claude" else PI_SESSION_ARG_RE
+
+
+def presentation_session_id(command: str, harness: str) -> str | None:
+    """Require a persistent agent's own selector before refusing an open."""
+    tokens = _tokens(command)
+    program, at = _agent_program(tokens)
+    if program != harness:
+        return None
+    disposable = "--no-session-persistence" if harness == "claude" else "--no-session"
+    pattern = _session_pattern(harness)
+    sid = None
+    options = True
+    while at < len(tokens):
+        arg = tokens[at]
+        at += 1
+        if arg == "--":
+            break
+        if options and arg == disposable:
+            return None
+        if not arg.startswith("-") or re.search(r"\s", arg):
+            # ps flattens prompt text. A possible prompt can still contain a
+            # real selector, but cannot safely cancel one with --no-session.
+            options = False
+            continue
+        if harness == "pi" and arg == "--mode":
+            at += 1
+            continue
+        match = pattern.fullmatch(arg if "=" in arg else " ".join(tokens[at - 1:at + 1]))
+        if match:
+            sid = sid or match.group(1).rstrip(";")
+            if "=" not in arg:
+                at += 1
+    return sid
 
 
 def session_id_from_command(
     command: str, harness: str | None = None
 ) -> str | None:
     harness = harness or command_harness(command) or "pi"
-    pattern = (
-        CLAUDE_SESSION_ARG_RE if harness == "claude" else PI_SESSION_ARG_RE
-    )
-    match = pattern.search(command)
+    match = _session_pattern(harness).search(command)
     if not match:
         return None
     return match.group(1).strip("'\"").rstrip(";")

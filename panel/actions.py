@@ -186,7 +186,7 @@ def present_session(
         warning = _present_pane(target_id, viewer, reap_state)
     else:
         stopping = _panes.stopping_agents(procs)
-        outside = _panes.external_session_pids(s.id, panes, procs)
+        outside = _panes.external_writer_pids(s, groups, panes, procs)
         if not outside.issubset(stopping):
             return f"{s.title[:36]} is already running outside sassy-code"
         # A handoff can leave argv naming the parent, not the reaped tag.

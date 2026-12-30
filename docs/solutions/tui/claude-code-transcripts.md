@@ -106,8 +106,9 @@ process, done mark and attention on every refresh.
   its first message; the pane is still tagged and shown in the viewer, and the
   row appears on the next refresh.
 - External-process detection works the same for both harnesses because
-  `command_harness()` recognises `claude` and `claude-code`/`@anthropic-ai/claude`
-  paths; a shell wrapper that merely mentions `claude` is not the agent.
+  `command_harness()` recognises the `claude` executable or script and the
+  `claude-code`/`@anthropic-ai/claude` package in a JavaScript runtime's script
+  path. A shell command or another script merely mentioning it is not the agent.
 
 ## Prevention
 
