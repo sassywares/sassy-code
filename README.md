@@ -38,7 +38,7 @@ mark (`✗` > `●` > `◐`) beside its age.
 - [Mouse](#mouse)
 - [Command line](#command-line)
 - [Agent control](#agent-control)
-- [Optional: add an alias](#optional-add-an-alias)
+- [Install the command](#install-the-command)
 - [How it works](#how-it-works)
   - [Background lifecycle](#background-lifecycle)
 - [Data source](#data-source)
@@ -330,7 +330,7 @@ that starts on a session row is a move.
 
 Goals, slices and sessions can also be managed from a shell. `main` with no arguments
 opens the panel; with arguments it runs one command and exits, needing neither a
-running panel nor tmux. With the alias below:
+running panel nor tmux. With [`sassy-code` installed](#install-the-command):
 
 ```sh
 sassy-code list                                   # this directory's project
@@ -354,9 +354,12 @@ sassy-code session reopen --session 0199aaaa
 A command is a noun, a verb and the new name, with options anywhere among the
 words. `--goal` and
 `--slice` take a name (any case) or an id; a slice is named beside its goal, or
-by `--slice <id>` alone. The project is the calling session's when there is one,
-else the directory you run it in, or `--project <path>`; an id is also found in
-other projects when `--project` is not given. Any other word starting with `--` is refused as an unknown option;
+by `--slice <id>` alone. The project is `--project <path>` when given, else the
+calling session's, else, when there is no calling session (as in an ordinary
+terminal), the directory you run it in. A calling session that cannot be
+confirmed (see [session commands](#session-commands)) makes a goal, slice or
+`list` command refuse and ask for `--project`; `list --all` is not affected. An
+id is also found in other projects when `--project` is not given. Any other word starting with `--` is refused as an unknown option;
 after a bare `--` every word is part of the name. `goal create --project` takes
 an existing directory or a project already in the goal store, and a path the
 store does not know has its symlinks resolved. A goal in a directory with no
@@ -430,11 +433,8 @@ process line carries no session id.
 [`agent/skills/sassy-code/SKILL.md`](agent/skills/sassy-code/SKILL.md) teaches a
 coding agent these commands and when to use them. Sessions the panel launches
 load it through [agent control](#agent-control). To use it in a session started
-some other way, load it by hand and put `sassy-code` on the agent's `PATH` with a
-symlink in a directory already on it: `ln -s "$PWD/main" ~/.local/bin/sassy-code`,
-run from this checkout. The [shell alias](#optional-add-an-alias) is not enough:
-Pi's non-interactive shell does not load it, though Claude Code's shell tool
-does.
+some other way, load it by hand and [install the command](#install-the-command)
+so that `sassy-code` is on the agent's `PATH`.
 
 ## Agent control
 
@@ -451,12 +451,7 @@ see below). The launch line adds, for that process only:
 | no permission prompt for `sassy-code` commands, and nothing else | Pi does not prompt | `--allowedTools 'Bash(sassy-code *)'` |
 
 The pre-approval also matches a bare `sassy-code`, so the command on a session's
-`PATH` refuses to run without arguments instead of opening the panel. Claude
-Code's shell tool loads your shell aliases, though, and an alias named
-`sassy-code`, such as [the one below](#optional-add-an-alias), wins over that
-`PATH` entry: commands still work and are still pre-approved, but a bare
-`sassy-code` can then open the panel or switch your tmux client, and the command
-exists even with agent control off.
+`PATH` refuses to run without arguments instead of opening the panel.
 
 Nothing of yours is modified: no file under `~/.claude` or `~/.pi`, no installed
 skill, no settings. Pi reads your `APPEND_SYSTEM.md` only when no
@@ -485,25 +480,22 @@ value `0` turns agent control off. The launcher
 hands the variable to the panel when it builds it, so a panel that is already
 running is not changed: end it first with `tmux kill-session -t sassy-code`.
 
-## Optional: add an alias
+## Install the command
 
-Run `sassy-code` from anywhere by adding an alias to your shell config. Run this
-from inside the cloned repo so `$PWD` resolves to it.
-
-zsh (`~/.zshrc`):
+Run `sassy-code` from anywhere by linking `main` into a directory on your `PATH`.
+Run this from inside the cloned repo so `$PWD` resolves to it:
 
 ```sh
-echo "alias sassy-code='$PWD/main'" >> ~/.zshrc && source ~/.zshrc
+mkdir -p ~/.local/bin && ln -s "$PWD/main" ~/.local/bin/sassy-code
 ```
 
-bash (`~/.bashrc`, or `~/.bash_profile` on macOS):
+`~/.local/bin` must be on `PATH`; add it in your shell config if it is not.
 
-```sh
-echo "alias sassy-code='$PWD/main'" >> ~/.bashrc && source ~/.bashrc
-```
-
-Then just run `sassy-code`, or symlink it onto your `PATH` instead:
-`ln -s "$PWD/main" ~/.local/bin/sassy-code`.
+A real command also works in non-interactive shells, such as an agent's, and
+inside a session the panel launched the injected `sassy-code` is found first, so
+its refusal of a bare call holds. A shell alias is found ahead of it in shells
+that load aliases. If you already have a `sassy-code` alias, remove it from your
+shell config.
 
 ## How it works
 

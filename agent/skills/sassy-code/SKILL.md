@@ -36,15 +36,15 @@ Project (a directory) > goal > slice (optional) > sessions. Goal names are uniqu
 | `sassy-code session done --session ID` | mark another session done |
 | `sassy-code session reopen --session ID` | reopen it (without `--session`, yours) |
 
-Never run `sassy-code` with no arguments. A session the panel launched usually refuses it, but a shell alias of the same name bypasses that refusal, and then it can open the panel or switch your tmux client.
+Never run `sassy-code` with no arguments. A session the panel launched refuses it; elsewhere it opens the panel and can switch the user's tmux client.
 
 ## Addressing
 
 - `--goal` and `--slice` take a name or an id. A slice name needs `--goal` beside it; a slice id works alone.
 - `--session` takes a session id or a unique prefix, never a title.
 - Bare words are the new name. Put a bare `--` before a name containing a `--word`; options go before the `--`.
-- Goal and slice commands act in your session's project, but silently fall back to the current directory's when you cannot be confirmed as a session. Check the `in project …` path a create prints: a goal in a directory with no sessions is not shown in the panel.
-- Pass `--project DIR` after an in-process session switch, when your working directory is not the project root, or for another project. For session commands, `--session` is enough.
+- Goal, slice and `list` commands act in your session's project. If you cannot be confirmed as its session (`could not be confirmed`), they are refused: pass `--project DIR`.
+- Also pass it after an in-process session switch or for another project, and check the `in project …` path a create prints. For session commands, `--session` is enough.
 - Add `--json` when you need ids from the output. Ids survive renames.
 
 ## Which session is yours

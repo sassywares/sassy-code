@@ -57,13 +57,19 @@ own mode was auto, which prompts for nothing) on a throwaway tmux server, with
 ### A shell alias beats the injected `PATH` in Claude Code
 
 The Claude Code shell tool loads the user's aliases. With the README's
+then-recommended
 `alias sassy-code='<checkout>/main'`, `type -a sassy-code` listed the alias
 first and `agent/bin/sassy-code` second. So the shim's refusal of a bare call
 does not protect such a user: a bare `sassy-code` matches the pre-approval and
 reaches `main`, which opens the panel. It also runs the aliased checkout, not
 necessarily the one that launched the session, and it exists with control off.
 The bare call was not executed here. Nothing in the launch path guards against
-this yet. Pi's shell tool did not load the alias.
+this. Pi's shell tool did not load the alias.
+
+In response, the recommended install in the README was changed from the alias to
+a symlink to `main` on `PATH`, which the injected `PATH` entry precedes. `main`
+has no refusal of its own, so a user who keeps an alias keeps the problem. The
+symlink form was not re-checked in a live session.
 
 ### Pi's process line is just `pi`
 

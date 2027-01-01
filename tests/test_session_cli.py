@@ -388,6 +388,36 @@ class CallerTests(SessionCase):
                           self.ok("goal", "create", "G"))
         self.assertEqual(set(parsed), {str(caller)})
 
+    def test_unconfirmed_caller_needs_a_project(self):
+        panel.create_goal(HERE, "Seed")
+        commands = (
+            ("goal", "create", "G"),
+            ("slice", "create", "--goal", "Seed", "S"),
+            ("list",),
+        )
+        for ambiguous in (False, True):  # idle, then two mid-turn candidates
+            if ambiguous:
+                self.pi("child-1", "Subagent", second=50, parent=self.pi_path)
+            self.reply(self.pi_path, "toolUse" if ambiguous else "")
+            self.in_pane(PI, "pi --session " + PI)
+            for argv in commands:
+                err = self.refused(*argv)
+                self.assertIn("calling session could not be confirmed", err)
+                self.assertIn("pass --project DIR", err)
+        self.assertIn("G", self.ok(
+            "goal", "create", "--project", HERE, "G"))
+        self.ok("slice", "create", "--project", HERE, "--goal", "Seed", "S")
+        self.assertIn("Seed", self.ok("list", "--project", HERE))
+        self.assertIn("Seed", self.ok("list", "--all"))
+        data = json.loads(self.run_cli("goal", "create", "J", "--json")[2])
+        self.assertEqual((data["ok"], data["changed"]), (False, False))
+
+    def test_no_calling_session_uses_the_working_directory(self):
+        self.assertIn(f"in project {OTHER}",
+                      self.ok("goal", "create", "G", cwd=OTHER))
+        self.ok("slice", "create", "--goal", "G", "S", cwd=OTHER)
+        self.assertEqual(self.ok("list", cwd=OTHER).splitlines()[0], OTHER)
+
     def test_project_of_the_caller_is_the_default(self):
         self.claude(FAR, "Far away", cwd=OTHER)
         panel.create_goal(HERE, "Seed")

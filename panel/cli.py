@@ -26,13 +26,16 @@ USAGE = (
 def default_project(caller: str) -> str | None:
     """The project a command acts on when no `--project` is given.
 
-    The calling session's project, else the directory the command was typed in.
-    An unconfirmed caller counts as none.
+    The calling session's project, else, with no calling session, the directory
+    the command was typed in. An unconfirmed caller is refused: its directory
+    need not be its project.
     """
     try:
         session = _identity.caller_session()
-    except _identity.UnconfirmedCaller:
-        session = None
+    except _identity.UnconfirmedCaller as e:
+        raise _commands.CommandError(
+            "the calling session could not be confirmed; pass --project DIR"
+        ) from e
     return (session.cwd if session else "") or caller or None
 
 

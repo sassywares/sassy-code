@@ -165,7 +165,9 @@ press-and-release **moves**. Gestures: [`README.md`](README.md#mouse).
 **Calling session** — the session a shell command was run from: the one its
 tmux pane holds, else the id in `SASSY_CODE_SESSION`, and only while that
 session is mid-turn. Its project is the default project of every command.
-Unconfirmed or ambiguous, there is none; it is never guessed.
+Unconfirmed or ambiguous, it is never guessed: a command that would need its
+project is refused and asks for `--project`. Only with no calling session at all
+is the shell's working directory the default.
 *Avoid: current session, active session.*
 
 **Command line** — the `:` prompt, and the same commands from a shell through

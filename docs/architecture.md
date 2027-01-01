@@ -29,7 +29,9 @@ asks tmux for pane state, and runs tmux commands.
 Given any argument, `main` skips the layout and runs
 `python3 -m panel cli <caller cwd> <args>`, with the same `cd "$DIR"` guard; the
 caller's physical cwd travels as an argument and is the default project when no
-calling session is found.
+calling session is found. A caller found but unconfirmed
+(`identity.UnconfirmedCaller`) is not that case: without `--project`,
+`cli.default_project()` refuses rather than use the cwd.
 `panel.cli` prints what one command did. `panel.commands` holds the grammar and
 the one dispatcher it shares with the `:` prompt: names and ids are resolved
 there, and `done`/`reopen` set a value inside a single store write
