@@ -20,7 +20,7 @@ from panel.core import Group, Goal, Session
 
 
 def slice_parent_for_row(row: tuple | None) -> str:
-    """The top-level goal `:slice:create` should file a new slice under."""
+    """The top-level goal `:slice create` should file a new slice under."""
     if not row:
         return ""
     kind, g, item = row
@@ -36,6 +36,20 @@ def slice_parent_for_row(row: tuple | None) -> str:
     return ""
 
 
+@dataclass(frozen=True)
+class Command:
+    """A parsed command line: noun, verb, then the remaining words as typed."""
+    noun: str
+    verb: str = ""
+    rest: str = ""
+
+
+def parse_command(text: str) -> Command | None:
+    """Split a `:` line into a `Command`; None for an empty line."""
+    parts = text.strip().lstrip(":").split(None, 2)
+    return Command(*parts) if parts else None
+
+
 def run_command(
     text: str,
     cwd: str | None,
@@ -47,19 +61,20 @@ def run_command(
     """Run a `:` command line; returns (footer message, node to select).
 
     *current* is the highlighted goal or slice; *current_kind* says which, so
-    `goal:rename` and `slice:rename` only touch the matching node (A5).
-    *slice_parent* lets `:slice:create` target the container of a session row;
-    *session* is the highlighted session for `session:rename`.
+    `goal rename` and `slice rename` only touch the matching node (A5).
+    *slice_parent* lets `:slice create` target the container of a session row;
+    *session* is the highlighted session for `session rename`.
     """
-    parts = text.strip().lstrip(":").split(None, 1)
-    if not parts:
+    command = parse_command(text)
+    if command is None:
         return "", None
-    command, arg = parts[0], parts[1] if len(parts) > 1 else ""
+    noun, arg = command.noun, command.rest
+    action = (noun, command.verb)
 
     def fail(e: Exception) -> tuple[str, None]:
         return _state._store_error_message(_state.GOALS_STORE, e), None
 
-    if command == "session:rename":
+    if action == ("session", "rename"):
         if session is None:
             return "highlight a session to rename it", None
         try:
@@ -67,8 +82,7 @@ def run_command(
         except _parsers.TitleError as e:
             return str(e), None
         return f"renamed session to '{name}'", session
-    if command in ("goal:rename", "slice:rename"):
-        noun = command.split(":", 1)[0]
+    if action in (("goal", "rename"), ("slice", "rename")):
         if cwd is None or current is None or current_kind != noun:
             return f"highlight a {noun} to rename it", None
         try:
@@ -76,7 +90,7 @@ def run_command(
         except (_state.GoalError, OSError) as e:
             return fail(e)
         return f"renamed {noun} to '{name}'", replace(current, name=name)
-    if command == "slice:create":
+    if action == ("slice", "create"):
         parent = slice_parent
         if not parent and current is not None:
             parent = current.parent if current_kind == "slice" else current.id
@@ -87,8 +101,10 @@ def run_command(
         except (_state.GoalError, OSError) as e:
             return fail(e)
         return f"created slice '{node.name}'", node
-    if command != "goal:create":
-        return f"unknown command: {command}", None
+    if action != ("goal", "create"):
+        known = noun in ("goal", "slice", "session")
+        typed = f"{noun} {command.verb}".rstrip() if known else noun
+        return f"unknown command: {typed}", None
     if cwd is None:
         return "no project to put a goal in", None
     try:
@@ -400,11 +416,11 @@ def rename_prefill(row: tuple | None) -> tuple[str, str]:
     open on an empty argument, so the user types a fresh one (D26).
     """
     if row and row[0] == "session":
-        return "session:rename ", ""
+        return "session rename ", ""
     refusal = _goal_row_refusal(row)
     if refusal:
         return "", refusal
-    return f"{row_noun(row)}:rename ", ""
+    return f"{row_noun(row)} rename ", ""
 
 
 def done_goal(groups: list[Group], row: tuple | None) -> tuple[str, tuple | None]:

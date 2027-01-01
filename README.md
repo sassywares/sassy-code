@@ -205,8 +205,8 @@ sits there too, so names never shift. Done goals and slices are dimmed.
 A done target reopens and expands, and a running session keeps running. On any
 other row `m` shows a footer warning.
 
-`R` on a session, goal or slice opens the `:` line with `session:rename`,
-`goal:rename` or `slice:rename` and an empty argument; the current name is
+`R` on a session, goal or slice opens the `:` line with `session rename`,
+`goal rename` or `slice rename` and an empty argument; the current name is
 never carried over, so type the fresh one. A blank or whitespace-only name
 refuses without changing anything.
 The rename appends the harness's own title line — `session_info` for Pi,
@@ -217,11 +217,11 @@ refresh.
 
 `/` filters (auto-expanding groups, goals and slices; it also matches the
 harness name and goal/slice names), and `x` marks a session done (`✓`, dimmed
-and sunk below active rows; `x` again revives it). `:goal:create <name>` makes
+and sunk below active rows; `x` again revives it). `:goal create <name>` makes
 an empty top-level goal in the highlighted row's project, and
-`:slice:create <name>` makes a slice under the highlighted goal (or under a
+`:slice create <name>` makes a slice under the highlighted goal (or under a
 highlighted slice's parent); both refuse empty or case-insensitive duplicate
-names under the same parent. `:session:rename <name>` (or `R` on a session)
+names under the same parent. `:session rename <name>` (or `R` on a session)
 writes the harness title; an empty or whitespace-only name refuses.
 
 `D` on a session asks `Delete session '<title>'? y/n` in the footer. Deleting is
@@ -253,7 +253,7 @@ transcripts are purged automatically after seven days.
 
 On a goal or slice row the footer lists only that row's actions: `Enter`
 toggles it, `n` starts a session inside it, `R` opens the `:` line with
-`goal:rename` or `slice:rename` and an empty argument, `x` marks it done
+`goal rename` or `slice rename` and an empty argument, `x` marks it done
 (collapsed, sunk below active siblings; `x` again reopens and expands), and `D`
 asks `Delete goal '<name>' and N sessions? y/n` or `Delete slice '<name>' and N
 sessions? y/n` in the footer (the clause is dropped at zero); only `y` deletes.

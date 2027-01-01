@@ -47,7 +47,7 @@ class RenameTests(LifecycleCase):
     def test_prefill_and_footer(self):
         groups, (a, b) = self.make()
         self.assertEqual(
-            panel.rename_prefill(self.row(groups, a)), ("goal:rename ", "")
+            panel.rename_prefill(self.row(groups, a)), ("goal rename ", "")
         )
         items = panel.footer_items(self.row(groups, a))
         self.assertEqual(
@@ -62,7 +62,7 @@ class RenameTests(LifecycleCase):
     def test_apply_renames_and_keeps_cursor_on_goal(self):
         groups, (a, b) = self.make()
         msg, key = panel.apply_command(
-            "goal:rename  Shiny   new", self.row(groups, a), groups, set()
+            "goal rename  Shiny   new", self.row(groups, a), groups, set()
         )
         self.assertIn("renamed", msg)
         self.assertEqual(key, ("goal", a.id, "/p"))
@@ -73,7 +73,7 @@ class RenameTests(LifecycleCase):
     def test_same_name_different_case_for_itself_is_allowed(self):
         groups, (a, b) = self.make()
         msg, key = panel.apply_command(
-            "goal:rename a", self.row(groups, a), groups, set()
+            "goal rename a", self.row(groups, a), groups, set()
         )
         self.assertIsNotNone(key)
         self.assertEqual(groups[0].goals[0].name, "a")
@@ -82,12 +82,12 @@ class RenameTests(LifecycleCase):
         groups, (a, b) = self.make(loose_ts=(5.0,))
         before = self.file.read_text()
         for typed, row, expect in (
-            ("goal:rename x", ("session", groups[0], groups[0].sessions[0]),
+            ("goal rename x", ("session", groups[0], groups[0].sessions[0]),
              "highlight a goal"),
-            ("goal:rename x", None, "highlight a goal"),
-            ("goal:rename", self.row(groups, a), "needs a name"),
-            ("goal:rename   ", self.row(groups, a), "needs a name"),
-            ("goal:rename b", self.row(groups, a), "already exists"),
+            ("goal rename x", None, "highlight a goal"),
+            ("goal rename", self.row(groups, a), "needs a name"),
+            ("goal rename   ", self.row(groups, a), "needs a name"),
+            ("goal rename b", self.row(groups, a), "already exists"),
         ):
             msg, key = panel.apply_command(typed, row, groups, set())
             self.assertIn(expect, msg)
@@ -927,7 +927,7 @@ class CorruptTests(LifecycleCase):
         for msg in (
             panel.done_goal(groups, row)[0],
             panel.delete_goal_row(groups, row)[0],
-            panel.apply_command("goal:rename x", row, groups, set())[0],
+            panel.apply_command("goal rename x", row, groups, set())[0],
         ):
             self.assertIn("unreadable", msg)
         self.assertEqual(self.file.read_text(), "{ not json")
@@ -962,20 +962,20 @@ class SliceLifecycleTests(GoalStoreCase):
     def test_rename_prefill_leaves_the_name_blank(self):
         self.assertEqual(
             panel.rename_prefill(self.row(self.slice.id)),
-            ("slice:rename ", ""),
+            ("slice rename ", ""),
         )
         self.assertEqual(
             panel.rename_prefill(self.row(self.goal.id)),
-            ("goal:rename ", ""),
+            ("goal rename ", ""),
         )
 
     def test_rename_refuses_an_empty_argument(self):
         before = self.file.read_text()
         for typed, row in (
-            ("goal:rename", self.row(self.goal.id)),
-            ("goal:rename   ", self.row(self.goal.id)),
-            ("slice:rename", self.row(self.slice.id)),
-            ("slice:rename   ", self.row(self.slice.id)),
+            ("goal rename", self.row(self.goal.id)),
+            ("goal rename   ", self.row(self.goal.id)),
+            ("slice rename", self.row(self.slice.id)),
+            ("slice rename   ", self.row(self.slice.id)),
         ):
             message, key = panel.apply_command(typed, row, self.groups, set())
             self.assertIn("needs a name", message)
@@ -984,7 +984,7 @@ class SliceLifecycleTests(GoalStoreCase):
 
     def test_apply_slice_rename_and_refuse_duplicate_sibling(self):
         message, key = panel.apply_command(
-            "slice:rename  Phase   two", self.row(self.slice.id),
+            "slice rename  Phase   two", self.row(self.slice.id),
             self.groups, set(),
         )
         self.assertIn("renamed slice", message)
@@ -994,7 +994,7 @@ class SliceLifecycleTests(GoalStoreCase):
         panel.attach_goals(self.groups)
         before = self.file.read_text()
         message, key = panel.apply_command(
-            "slice:rename Other", self.row(self.slice.id), self.groups, set()
+            "slice rename Other", self.row(self.slice.id), self.groups, set()
         )
         self.assertIn("already exists", message)
         self.assertIsNone(key)
@@ -1007,7 +1007,7 @@ class SliceLifecycleTests(GoalStoreCase):
         panel.attach_goals(self.groups)
         collapsed = {"/p"}
         message, key = panel.apply_command(
-            "slice:create Phase two", self.row(self.goal.id), self.groups,
+            "slice create Phase two", self.row(self.goal.id), self.groups,
             collapsed,
         )
         self.assertIn("created slice 'Phase two'", message)
@@ -1023,7 +1023,7 @@ class SliceLifecycleTests(GoalStoreCase):
         panel.toggle_goal_done("/p", self.goal.id)
         panel.attach_goals(self.groups)
         message, key = panel.apply_command(
-            "slice:create Phase two", self.row(self.goal.id), self.groups, set()
+            "slice create Phase two", self.row(self.goal.id), self.groups, set()
         )
         self.assertIn("created slice 'Phase two'", message)
         parent = next(x for x in self.groups[0].goals if x.id == self.goal.id)
@@ -1067,7 +1067,7 @@ class SliceLifecycleTests(GoalStoreCase):
     def test_goal_rename_does_not_target_a_slice(self):
         before = self.file.read_text()
         message, key = panel.apply_command(
-            "goal:rename nope", self.row(self.slice.id), self.groups, set()
+            "goal rename nope", self.row(self.slice.id), self.groups, set()
         )
         self.assertIn("highlight a goal", message)
         self.assertIsNone(key)
@@ -1130,11 +1130,11 @@ class SliceLifecycleTests(GoalStoreCase):
         for message in (
             panel.done_goal(self.groups, row)[0],
             panel.delete_goal_row(self.groups, row)[0],
-            panel.apply_command("slice:rename x", row, self.groups, set())[0],
+            panel.apply_command("slice rename x", row, self.groups, set())[0],
         ):
             self.assertIn("unreadable", message)
         message, key = panel.apply_command(
-            "slice:create x", self.row(self.goal.id), self.groups, set()
+            "slice create x", self.row(self.goal.id), self.groups, set()
         )
         self.assertIn("unreadable", message)
         self.assertIsNone(key)

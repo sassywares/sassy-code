@@ -921,9 +921,9 @@ class BackgroundLifecycleTests(unittest.TestCase):
         self.assertTrue(
             self.wait_until(lambda: "seed" in screen()), screen()
         )
-        # `:goal:create` lands the cursor on the new goal; `n` starts in it.
+        # `:goal create` lands the cursor on the new goal; `n` starts in it.
         keys(":")
-        keys("-l", "goal:create Phase work")
+        keys("-l", "goal create Phase work")
         keys("Enter")
         goals_file = self.panel_state / "goals.json"
         self.assertTrue(

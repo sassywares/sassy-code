@@ -107,9 +107,9 @@ class SessionRenameCase(GoalStoreCase):
         s = panel.parse_session(path, "pi")
         g = panel.Group("/p", [s])
         row = ("session", g, s)
-        self.assertEqual(panel.rename_prefill(row), ("session:rename ", ""))
+        self.assertEqual(panel.rename_prefill(row), ("session rename ", ""))
         msg, key = panel.apply_command(
-            "session:rename  New   name ", row, [g], set()
+            "session rename  New   name ", row, [g], set()
         )
         self.assertIn("renamed session to 'New name'", msg)
         self.assertEqual(key, ("session", "pi-1", "/p"))
@@ -125,7 +125,7 @@ class SessionRenameCase(GoalStoreCase):
         g = panel.Group("/p", [s])
         self.assertEqual(s.name, "A real title")
         self.assertEqual(
-            panel.rename_prefill(("session", g, s)), ("session:rename ", "")
+            panel.rename_prefill(("session", g, s)), ("session rename ", "")
         )
 
     def test_command_refuses_empty_name_without_writing(self):
@@ -133,14 +133,14 @@ class SessionRenameCase(GoalStoreCase):
         s = panel.parse_session(path, "pi")
         g = panel.Group("/p", [s])
         before = Path(path).read_bytes()
-        for typed in ("session:rename", "session:rename    "):
+        for typed in ("session rename", "session rename    "):
             msg, key = panel.apply_command(typed, ("session", g, s), [g], set())
             self.assertIn("needs a name", msg)
             self.assertIsNone(key)
         self.assertEqual(Path(path).read_bytes(), before)
 
     def test_command_needs_a_session_row(self):
-        msg, key = panel.apply_command("session:rename x", None, [], set())
+        msg, key = panel.apply_command("session rename x", None, [], set())
         self.assertIn("highlight a session", msg)
         self.assertIsNone(key)
 
@@ -148,7 +148,7 @@ class SessionRenameCase(GoalStoreCase):
         goal = panel.Goal(id="g1", name="Goal A", created=1.0)
         g = panel.Group("/p", [], [goal])
         self.assertEqual(
-            panel.rename_prefill(("goal", g, goal)), ("goal:rename ", "")
+            panel.rename_prefill(("goal", g, goal)), ("goal rename ", "")
         )
         self.assertEqual(
             panel.rename_prefill(("group", g, None)), ("", panel.NO_GOAL_ROW)

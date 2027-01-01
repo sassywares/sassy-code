@@ -74,7 +74,7 @@ class StoreTests(GoalStoreCase):
         with self.assertRaises(panel.GoalError):
             panel.create_goal("/p", "x")
         self.assertEqual(self.file.read_text(), "{")
-        text, goal = panel.run_command("goal:create x", "/p")
+        text, goal = panel.run_command("goal create x", "/p")
         self.assertEqual(text, panel.GOALS_UNREADABLE)
         self.assertIsNone(goal)
         self.assertEqual(self.file.read_text(), "{")
@@ -107,24 +107,24 @@ class CommandTests(GoalStoreCase):
         self.assertIsNone(key)
 
     def test_create_keeps_colons_in_the_name(self):
-        text, goal = panel.run_command("goal:create API: v2 rewrite", "/p")
+        text, goal = panel.run_command("goal create API: v2 rewrite", "/p")
         self.assertEqual(goal.name, "API: v2 rewrite")
         self.assertIn("created", text)
 
     def test_empty_name(self):
-        for line in ("goal:create", "goal:create   "):
+        for line in ("goal create", "goal create   "):
             text, goal = panel.run_command(line, "/p")
             self.assertEqual(text, "goal needs a name")
             self.assertIsNone(goal)
         self.assertFalse(self.file.exists())
 
     def test_duplicate_in_project_is_refused_case_insensitively(self):
-        panel.run_command("goal:create Auth rework", "/p")
-        text, goal = panel.run_command("goal:create auth REWORK", "/p")
+        panel.run_command("goal create Auth rework", "/p")
+        text, goal = panel.run_command("goal create auth REWORK", "/p")
         self.assertIn("already exists", text)
         self.assertIsNone(goal)
         self.assertEqual(len(panel.load_goals()[0]["/p"]), 1)
-        text, goal = panel.run_command("goal:create auth rework", "/q")
+        text, goal = panel.run_command("goal create auth rework", "/q")
         self.assertIsNotNone(goal)
 
     def test_unknown_command(self):
@@ -132,24 +132,45 @@ class CommandTests(GoalStoreCase):
         self.assertEqual(text, "unknown command: nonsense")
         self.assertIsNone(goal)
 
+    def test_known_noun_with_missing_or_wrong_verb_is_unknown(self):
+        for line, typed in (
+            ("goal", "goal"),
+            ("goal foo bar", "goal foo"),
+            ("session", "session"),
+        ):
+            text, node = panel.run_command(line, "/p")
+            self.assertEqual(text, f"unknown command: {typed}")
+            self.assertIsNone(node)
+        self.assertFalse(self.file.exists())
+
+    def test_old_colon_spellings_are_unknown_and_change_nothing(self):
+        goal = panel.create_goal("/p", "Goal")
+        before = self.file.read_text()
+        for old in ("goal:create", "goal:rename", "slice:create",
+                    "slice:rename", "session:rename"):
+            text, node = panel.run_command(f"{old} x", "/p", goal)
+            self.assertEqual(text, f"unknown command: {old}")
+            self.assertIsNone(node)
+        self.assertEqual(self.file.read_text(), before)
+
     def test_slice_create_command_targets_the_highlighted_goal(self):
         goal = panel.create_goal("/p", "Goal")
-        text, node = panel.run_command("slice:create Phase two", "/p", goal)
+        text, node = panel.run_command("slice create Phase two", "/p", goal)
         self.assertIn("created slice", text)
         self.assertEqual(node.parent, goal.id)
         panel.state._goals_cache = None
         self.assertEqual(len(panel.load_goals()[0]["/p"]), 2)
         # On a slice, the new slice is a sibling under the same parent.
         text, sibling = panel.run_command(
-            "slice:create Phase three", "/p", node, "slice"
+            "slice create Phase three", "/p", node, "slice"
         )
         self.assertEqual(sibling.parent, goal.id)
-        text, refused = panel.run_command("slice:create x", "/p", None)
+        text, refused = panel.run_command("slice create x", "/p", None)
         self.assertIn("highlight a goal", text)
         self.assertIsNone(refused)
 
     def test_no_project(self):
-        text, goal = panel.run_command("goal:create x", None)
+        text, goal = panel.run_command("goal create x", None)
         self.assertTrue(text)
         self.assertIsNone(goal)
 
@@ -181,7 +202,7 @@ class WiringTests(GoalStoreCase):
         row = ("session", groups[0], groups[0].sessions[0])
         collapsed = {"/p", "/other"}
         message, key = panel.apply_command(
-            "goal:create ship it", row, groups, collapsed
+            "goal create ship it", row, groups, collapsed
         )
         self.assertIn("created goal 'ship it'", message)
         self.assertEqual(collapsed, {"/other"})
@@ -191,7 +212,7 @@ class WiringTests(GoalStoreCase):
 
     def test_command_without_a_project_selects_nothing(self):
         collapsed = {"/p"}
-        message, key = panel.apply_command("goal:create x", None, [], collapsed)
+        message, key = panel.apply_command("goal create x", None, [], collapsed)
         self.assertTrue(message)
         self.assertIsNone(key)
         self.assertEqual(collapsed, {"/p"})

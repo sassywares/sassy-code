@@ -161,9 +161,9 @@ transfer.*
 **Mouse** — hit-tested clicks select; a second click **presents**; a
 press-and-release **moves**. Gestures: [`README.md`](README.md#mouse).
 
-**Command line** — the `:` prompt. The first token is the command
-(`goal:create`, `goal:rename`, `slice:create`, `slice:rename`,
-`session:rename`) and the rest its argument, so a name may contain `:`. Unlike
+**Command line** — the `:` prompt. A command is a noun, then a verb
+(`goal create`, `goal rename`, `slice create`, `slice rename`,
+`session rename`) and the rest its argument, so a name may contain `:`. Unlike
 `/`, which only filters, it changes state; refusals appear in the footer.
 *Avoid: palette, ex mode.*
 

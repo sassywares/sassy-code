@@ -112,7 +112,7 @@ reached as `panel.main.<name>`.
 | `view.py` | 440 | `footer_items` (delegating to `keymap`), `footer_lines`, `hit_test`, `goal_hint`, `session_depths`, `follow_viewer_switch`, `highlighted_row`, `role_attr`, `fit_row`, `layout_lines`, `build_lines`, `draw`. |
 | `help.py` | 173 | The `?` keys menu: `help_lines`, `help_box_key`, `help_mouse_pick` and `help_box`, drawn through `boxes.run_picker`; long actions wrap onto non-selectable continuation lines. |
 | `boxes.py` | 923 | `run_picker` (with an optional pinned footer), the new-session box, the Move-to box and the project-grouped Trash box with its aligned rows and key handlers. |
-| `actions.py` | 593 | `present_session`, `PendingPresentation`, `new_session`, `detach_panel`, `run_command`, `prompt_line`, and every goal/session row action, including delete/restore/purge. |
+| `actions.py` | 609 | `present_session`, `PendingPresentation`, `new_session`, `detach_panel`, `parse_command` and `run_command` (the noun-verb command grammar), `prompt_line`, and every goal/session row action, including delete/restore/purge. |
 
 Import direction, bottom-up; no cycles, nothing imports upward:
 `core` and `keymap` import nothing internal; `parsers`, `procs`, `tmuxctl` and

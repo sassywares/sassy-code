@@ -15,7 +15,7 @@ started blank, so the same action looked like two different features.
 ## Root cause
 
 `actions.rename_prefill()` built the `:` line from `row[2].name` for goals and
-slices; the session branch (added later) returned `"session:rename "` with no
+slices; the session branch (added later) returned `"session rename "` with no
 name. Three commands, two conventions, no shared rule. Validation had the same
 shape problem in the other direction: a whitespace-only argument must not become
 a rename, and each command had to refuse it rather than write an empty title.
@@ -24,8 +24,8 @@ a rename, and each command had to refuse it rather than write an empty title.
 
 One convention for all three, enforced in `rename_prefill()`:
 
-- A session row returns `"session:rename "`, a goal/slice returns
-  `"goal:rename "` / `"slice:rename "` — never the current name. The cursor sits
+- A session row returns `"session rename "`, a goal/slice returns
+  `"goal rename "` / `"slice rename "` — never the current name. The cursor sits
   after the space, so the user types a fresh one. A long, preview-derived or
   absent name all behave the same.
 - A project row keeps its existing refusal; `row_noun(row)` names the row kind.
