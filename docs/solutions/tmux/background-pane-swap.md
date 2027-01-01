@@ -3,7 +3,7 @@ title: Keep switched-away sessions alive by swapping panes instead of respawning
 category: tmux
 tags: [tmux, swap-pane, pane-options, background, lifecycle]
 created: 2026-10-17
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 ## Problem
@@ -94,6 +94,12 @@ Check the executable or interpreter's script in `procs.command_harness` before
 collecting session IDs. Don't exempt particular tools or suppress the warning:
 a real outside agent can own the same ID at the same time.
 `CommandTests.test_only_the_agent_blocks_reopening_a_session` checks both cases.
+
+Even a real agent can be a background helper. For presentation,
+`procs.presentation_session_id` checks that the program matches the session's
+harness and selects the session for persistent use. A disposable run can name
+an ID without writing that transcript. Keep this narrower check out of deletion:
+permission to open a session is not evidence that its file is safe to trash.
 
 ## Reopening while a reaped agent exits
 

@@ -125,7 +125,8 @@ empty process snapshot is *unknown*, not dead, and falls back to the tag-only
 answer — one failed `ps` must not flip every live session to idle or reap
 hidden panes.
 
-Pane liveness and external-session checks share `procs.command_harness()`.
+Pane liveness and external-session checks share `procs._agent_program()`
+through `command_harness()` and `presentation_session_id()`.
 It checks the executable after an optional `env` prefix, or the script run by
 a shell, Node, Bun or Deno. It skips known interpreter options and their
 operands, not shell `-c` or JavaScript eval text. The Claude Code npm package
@@ -158,8 +159,8 @@ a real selector; the guard keeps the match rather than risk a second writer.
 An exact ID wins over longer Pi IDs sharing its prefix. Without an exact ID,
 a Pi prefix must be unique in the current list. If a later session makes it
 ambiguous, the snapshot cannot recover the original choice, so neither row
-is protected by that prefix. Status, reaping and deletion keep their existing
-process checks.
+is protected by that prefix. Status, reaping and deletion use the shared
+program check, not the presentation-only selector rules.
 
 A Pi whose process line carries no session selector cannot be identified by its
 command line, so deleting its live managed session is refused, a handoff from a
@@ -191,11 +192,11 @@ reached as `panel.main.<name>`.
 | `core.py` | 392 | Constants (stores, state filenames, limits, columns, `STATUS`, `HARNESS`, mouse masks, `MOVE_*`, `REAP_GRACE`, `LEGACY_STATE_FILE`), the five dataclasses, time/text/width helpers, `rel_time`, `_infer_status`, and in-memory attention (`mark_attention`, `clear_attention`, `attention_active`). |
 | `keymap.py` | 221 | The one binding table (`Row(scope, keys, action, footer, menu, also, listed)`, `ROWS`), `scope_for_row`, `footer_for_scope`, `footer_items`, `menu_rows`, `listed_rows`. `also` holds a hidden alias and a `menu=False`/`listed=False` row stays wired. |
 | `parsers.py` | 488 | Claude transcript helpers and task-run tracking, `parse_pi_session`, `parse_claude_session`, `parse_session`, and `write_title` (the native title append a rename writes). |
-| `procs.py` | 397 | `process_table`, `descendants`, command detection, `running_session_processes`, `is_server_command`, `working_claude_sessions` (Claude's live registry). |
+| `procs.py` | 397 | `process_table`, `descendants`, command detection, `presentation_session_id`, `running_session_processes`, `is_server_command`, `working_claude_sessions` (Claude's live registry). |
 | `state.py` | 542 | `STATE_DIR`, the legacy state-file migration, read/write `current`, and the JSON stores (`goals.json`, `sessions.json`, `trash/index.json`) with validation, atomic writes, mtime+size caches, corrupt-file guards and done marks. |
 | `goals.py` | 752 | Goal records and loading, `parentSession` inheritance, create/rename/done/delete/move/filing, tree queries and rollup, hints, `new_session_plan`, `new_box_goal_action`, `new_box_sections`, `should_open_new_box`, and delete/restore snapshots of goal membership. |
 | `tmuxctl.py` | 239 | Pure tmux plumbing: `tmux()`, pane queries, `layout_panes`, `managed_panes`, `viewer_pane_id`, `panel_pane_for`, tags, swap, focus, `send_reload`, `_spawn_bg_window`. No policy, no liveness decision. |
-| `panes.py` | 550 | Harness data and spawn helpers, session index/switch, liveness (`pane_has_agent`, `pane_is_live`, `pane_switch_target`), adoption, `visible_layout`, `refresh_hidden`, `reap_hidden`, `reload_managed_panes`. |
+| `panes.py` | 550 | Harness data and spawn helpers, session index/switch, `external_writer_pids`, liveness (`pane_has_agent`, `pane_is_live`, `pane_switch_target`), adoption, `visible_layout`, `refresh_hidden`, `reap_hidden`, `reload_managed_panes`. |
 | `identity.py` | 185 | `session_matches`/`read_match` (one transcript by id or prefix) and `caller_session` (pane, then `SASSY_CODE_SESSION`). |
 | `status.py` | 188 | `pending_turn`, `session_status`, `session_files`/`read_session` with the parse cache, `load_groups`. |
 | `trash.py` | 729 | The delete preflight (`busy_reason`), the `SIGTERM`-only stop, trash load/prune/purge, `delete_session`, the `delete_subtree` cascade transaction, `restore_entry`, pane cleanup and the picker filter. |

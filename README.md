@@ -551,9 +551,10 @@ does not, so an outside Pi copy may not be detected. For the same reason `D`
 refuses to delete a live managed Pi session as liveness unknown, and a Pi
 handoff made from a handoff may not be followed.
 The warning requires the same harness and a session selector (a unique short ID
-also works for Pi). A log reader, a disposable `pi --no-session` request or a
-session ID in text after `--` doesn't count. A non-interactive agent that writes
-the session still blocks reopening.
+also works for Pi). A log reader, a disposable request (`pi --no-session` or
+`claude --no-session-persistence`) or a session ID in text after `--` doesn't
+count. A non-interactive agent that writes the session still blocks reopening.
+Deletion is stricter: even a disposable agent naming the session can block it.
 
 On `q` (and `Ctrl-C`) nothing is moved or killed: your client just detaches from
 the `sassy-code` tmux session. The panel, viewer and every agent keep running,
