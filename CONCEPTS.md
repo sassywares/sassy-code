@@ -93,7 +93,8 @@ relaunch.*
 
 **Status inference** — deriving one of five states from the transcript, live
 processes, Claude Code's live session registry, done marks and in-memory
-attention; a live session is never idle. *Avoid: health, state, active, running.*
+attention; a live session is never idle (except as
+[noted for Pi](docs/architecture.md#data-flow)). *Avoid: health, state, active, running.*
 
 **Tier limit** — the base cap on children at each level, revealed one tier at a
 time with its own `… N more` row. The caps and the reveal ladder are in

@@ -157,6 +157,11 @@ ambiguous, the snapshot cannot recover the original choice, so neither row
 is protected by that prefix. Status, reaping and deletion keep their existing
 process checks.
 
+A Pi whose process line carries no session selector cannot be identified by its
+command line, so deleting its live managed session is refused, a handoff from a
+handoff is not followed and a copy running outside the panel is not detected
+(see [the live checks](solutions/tooling/agent-control-live-checks.md#pis-process-line-is-just-pi)).
+
 Harness selection and each new (`--session-id`) or resumed (`--session`) Pi
 process share `panes._pi_shim()`. It checks `~/.sassywares/pi-profiles/bin/pi`
 then `~/.pi/profiles-bin/pi`. A nonempty `PI_PROFILES_STATE_DIR` replaces both
@@ -248,6 +253,9 @@ live process (its turn is terminal or has not started, or a Claude
 `AskUserQuestion` is unanswered) or an attention mark on a finished hidden
 session; `idle` is neither live nor marked. `is_complete()` is the other question, for reaping only: false while background work or queued input
 is outstanding (`open_tasks`, `queued_input`) or the session is `busy`.
+`sassy-code list` run from a Pi agent's own pane reports that agent as `idle`,
+because `tmuxctl.managed_panes()` leaves out the calling pane (`TMUX_PANE`) and
+the process line carries no id.
 
 `busy` comes from `procs.working_claude_sessions()`, which reads the
 `sessions/<pid>.json` registry beside Claude's `projects` store on every refresh

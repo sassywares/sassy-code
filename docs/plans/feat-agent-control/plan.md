@@ -71,7 +71,7 @@ Give any Pi or Claude Code session opened through the panel the ability to manag
 | P3 | Session commands and caller resolution | In progress |
 | P4 | The agent control skill | In progress |
 | P5 | Launch injection | In progress |
-| P6 | Experiments and fallbacks | Pending |
+| P6 | Experiments and fallbacks | In progress |
 
 Status values: `Pending` | `In progress` | `Blocked` | `Done` | `Withdrawn — R<nn>`
 

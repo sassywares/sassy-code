@@ -36,7 +36,7 @@ Project (a directory) > goal > slice (optional) > sessions. Goal names are uniqu
 | `sassy-code session done --session ID` | mark another session done |
 | `sassy-code session reopen --session ID` | reopen it (without `--session`, yours) |
 
-Never run `sassy-code` with no arguments: that opens the interactive panel.
+Never run `sassy-code` with no arguments. A session the panel launched usually refuses it, but a shell alias of the same name bypasses that refusal, and then it can open the panel or switch your tmux client.
 
 ## Addressing
 
@@ -51,7 +51,7 @@ Never run `sassy-code` with no arguments: that opens the interactive panel.
 
 Without `--session`, `session move`, `rename` and `reopen` work out which session is calling. If that is refused (`could not be confirmed` or `cannot tell which session`), pass `--session ID`. After an in-process session switch (Pi `/new` or `/resume`, Claude Code `/clear`), always pass it.
 
-To find your id, run `sassy-code list`. A session line reads `title  [status] [harness]  id`. Match on the title first: the session's name if it has one, otherwise usually its first user message, cut to 60 characters (`--json` gives it in full). `in_progress` is only supporting evidence: a just-switched session can show `idle` while a different one shows `in_progress`. If no row clearly fits, or several do, ask the user. Never act on a guess.
+To find your id, run `sassy-code list`. A session line reads `title  [status] [harness]  id`. Match on the title first: the session's name if it has one, otherwise usually its first user message, cut to 60 characters (`--json` gives it in full). `in_progress` is only supporting evidence: your own Pi session can show `idle` while it is working, and a just-switched session can show `idle` while a different one shows `in_progress`. If no row clearly fits, or several do, ask the user. Never act on a guess.
 
 ## Done
 

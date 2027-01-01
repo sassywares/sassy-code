@@ -421,7 +421,9 @@ Without `--project` they also look for the calling session, which parses its
 transcript and any switched to from it; for a Pi caller that also reads the
 first line of every transcript in its directory. A session command reads
 only the transcripts it needs. `list` reads every transcript, so it takes a few
-seconds on a large history.
+seconds on a large history. Run by a Pi agent from its own pane, `list` can
+report that agent as `idle`, because the calling pane is left out and Pi's
+process line carries no session id.
 
 ### Agent skill
 
@@ -431,7 +433,8 @@ load it through [agent control](#agent-control). To use it in a session started
 some other way, load it by hand and put `sassy-code` on the agent's `PATH` with a
 symlink in a directory already on it: `ln -s "$PWD/main" ~/.local/bin/sassy-code`,
 run from this checkout. The [shell alias](#optional-add-an-alias) is not enough:
-an agent's non-interactive shell does not load it.
+Pi's non-interactive shell does not load it, though Claude Code's shell tool
+does.
 
 ## Agent control
 
@@ -448,7 +451,12 @@ see below). The launch line adds, for that process only:
 | no permission prompt for `sassy-code` commands, and nothing else | Pi does not prompt | `--allowedTools 'Bash(sassy-code *)'` |
 
 The pre-approval also matches a bare `sassy-code`, so the command on a session's
-`PATH` refuses to run without arguments instead of opening the panel.
+`PATH` refuses to run without arguments instead of opening the panel. Claude
+Code's shell tool loads your shell aliases, though, and an alias named
+`sassy-code`, such as [the one below](#optional-add-an-alias), wins over that
+`PATH` entry: commands still work and are still pre-approved, but a bare
+`sassy-code` can then open the panel or switch your tmux client, and the command
+exists even with agent control off.
 
 Nothing of yours is modified: no file under `~/.claude` or `~/.pi`, no installed
 skill, no settings. Pi reads your `APPEND_SYSTEM.md` only when no
@@ -546,6 +554,8 @@ on idle refreshes for up to 10 seconds. It also waits if it can't check for a
 running copy before starting one. Another key, click, scroll or leaving the
 panel cancels the request. A copy running outside sassy-code still blocks
 reopening with a warning until it exits.
+The warning depends on the harness's process line naming the session; current Pi
+does not, so an outside Pi copy may not be detected.
 The warning requires the same harness and a session selector (a unique short ID
 also works for Pi). A log reader, a disposable `pi --no-session` request or a
 session ID in text after `--` doesn't count. A non-interactive agent that writes
