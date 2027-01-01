@@ -3,6 +3,15 @@
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Arguments run the command line and exit; none open the panel. The CLI needs
+# no tmux. The caller's directory is its default project, so it is passed along
+# before the `cd` below (needed for the same reason as `PANEL_CMD`'s).
+if [ "$#" -gt 0 ]; then
+  CALLER="$(pwd -P 2>/dev/null || true)"
+  cd "$DIR"
+  exec env PYTHONPATH="$DIR" python3 -m panel cli "$CALLER" "$@"
+fi
 # `cd` first: `python3 -m panel` puts the *caller's* cwd on sys.path ahead of
 # PYTHONPATH, so any project with its own `panel/` (or a shadowing stdlib name)
 # would be imported instead. The panel never reads its own cwd; every session it

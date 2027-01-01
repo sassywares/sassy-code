@@ -25,6 +25,7 @@ from panel.tmuxctl import *  # noqa: F401,F403
 from panel.panes import *  # noqa: F401,F403
 from panel.state import *  # noqa: F401,F403
 from panel.goals import *  # noqa: F401,F403
+from panel.commands import *  # noqa: F401,F403
 from panel.status import *  # noqa: F401,F403
 from panel.trash import *  # noqa: F401,F403
 from panel.rows import *  # noqa: F401,F403

@@ -260,6 +260,10 @@ def clean_name(name: str, noun: str, error: type[Exception]) -> str:
     name = " ".join(name.split())
     if not name:
         raise error(f"{noun} needs a name")
+    try:
+        name.encode("utf-8")
+    except UnicodeEncodeError:
+        raise error(f"{noun} name is not valid UTF-8") from None
     return name
 
 

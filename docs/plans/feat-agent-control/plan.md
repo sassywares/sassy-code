@@ -67,7 +67,7 @@ Give any Pi or Claude Code session opened through the panel the ability to manag
 | Phase | Goal | Status |
 |-------|------|--------|
 | P1 | One grammar in the `:` prompt | In progress |
-| P2 | The `sassy-code` CLI for goals, slices and listing | Pending |
+| P2 | The `sassy-code` CLI for goals, slices and listing | In progress |
 | P3 | Session commands and caller resolution | Pending |
 | P4 | The agent control skill | Pending |
 | P5 | Launch injection | Pending |

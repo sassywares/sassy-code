@@ -24,6 +24,19 @@ default prefix+arrow bindings and binds a free prefix key (default `N`) to
 no harness API and no server: one stdlib `curses` process reads session files,
 asks tmux for pane state, and runs tmux commands.
 
+## Command line
+
+Given any argument, `main` skips tmux entirely and runs
+`python3 -m panel cli <caller cwd> <args>`, with the same `cd "$DIR"` guard; the
+caller's physical cwd travels as an argument and is the default project.
+`panel.cli` prints what one command did. `panel.commands` holds the grammar and
+the one dispatcher it shares with the `:` prompt: names and ids are resolved
+there, and `done`/`reopen` set a value inside a single store write
+(`goals.set_goal_done`) so a repeat writes nothing. Goal and slice commands read
+`goals.json` only; `list` calls `load_groups()`, which parses every transcript
+even for one project, because a session's project comes from its file. Nothing
+nudges the panel: its 2 s refresh sees the changed store.
+
 ## Panes, tags and liveness
 
 A **managed pane** (the viewer or a background pane) carries
@@ -94,35 +107,40 @@ reached as `panel.main.<name>`.
 
 | Module | Lines | Contents |
 |---|---|---|
-| `__init__.py` | 40 | Facade: wildcard re-exports of every non-app module, plus a few leading-underscore names tests read. Reads only. |
+| `__init__.py` | 41 | Facade: wildcard re-exports of every non-app module, plus a few leading-underscore names tests read. Reads only. |
 | `__main__.py` | 3 | `from panel.main import main; raise SystemExit(main())`. |
-| `main.py` | 773 | `App` (`setup`, `run`, `dispatch_key`, `refresh`, `draw`, `teardown`, `set_tier`), `main_curses`/`_main_curses` (the curses wrapper seam and event loop), `list_lines`, `main()` and its argparse. |
-| `core.py` | 349 | Constants (stores, state filenames, limits, columns, `STATUS`, `HARNESS`, mouse masks, `MOVE_*`, `REAP_GRACE`, `LEGACY_STATE_FILE`), the five dataclasses, time/text/width helpers, `rel_time`, `_infer_status`, and in-memory attention (`mark_attention`, `clear_attention`, `attention_active`). |
+| `main.py` | 771 | `App` (`setup`, `run`, `dispatch_key`, `refresh`, `draw`, `teardown`, `set_tier`), `main_curses`/`_main_curses` (the curses wrapper seam and event loop), `list_lines`, `main()` and its argparse. |
+| `core.py` | 353 | Constants (stores, state filenames, limits, columns, `STATUS`, `HARNESS`, mouse masks, `MOVE_*`, `REAP_GRACE`, `LEGACY_STATE_FILE`), the five dataclasses, time/text/width helpers, `rel_time`, `_infer_status`, and in-memory attention (`mark_attention`, `clear_attention`, `attention_active`). |
 | `keymap.py` | 221 | The one binding table (`Row(scope, keys, action, footer, menu, also, listed)`, `ROWS`), `scope_for_row`, `footer_for_scope`, `footer_items`, `menu_rows`, `listed_rows`. `also` holds a hidden alias and a `menu=False`/`listed=False` row stays wired. |
 | `parsers.py` | 488 | Claude transcript helpers and task-run tracking, `parse_pi_session`, `parse_claude_session`, `parse_session`, and `write_title` (the native title append a rename writes). |
 | `procs.py` | 337 | `process_table`, `descendants`, command detection, `running_session_processes`, `is_server_command`, `working_claude_sessions` (Claude's live registry). |
-| `state.py` | 505 | `STATE_DIR`, the legacy state-file migration, read/write `current`, and the JSON stores (`goals.json`, `sessions.json`, `trash/index.json`) with validation, atomic writes, mtime+size caches, corrupt-file guards and done marks. |
-| `goals.py` | 698 | Goal records and loading, `parentSession` inheritance, create/rename/done/delete/move/filing, tree queries and rollup, hints, `new_session_plan`, `new_box_goal_action`, `new_box_sections`, `should_open_new_box`, and delete/restore snapshots of goal membership. |
+| `state.py` | 523 | `STATE_DIR`, the legacy state-file migration, read/write `current`, and the JSON stores (`goals.json`, `sessions.json`, `trash/index.json`) with validation, atomic writes, mtime+size caches, corrupt-file guards and done marks. |
+| `goals.py` | 752 | Goal records and loading, `parentSession` inheritance, create/rename/done/delete/move/filing, tree queries and rollup, hints, `new_session_plan`, `new_box_goal_action`, `new_box_sections`, `should_open_new_box`, and delete/restore snapshots of goal membership. |
 | `tmuxctl.py` | 239 | Pure tmux plumbing: `tmux()`, pane queries, `layout_panes`, `managed_panes`, `viewer_pane_id`, `panel_pane_for`, tags, swap, focus, `send_reload`, `_spawn_bg_window`. No policy, no liveness decision. |
 | `panes.py` | 440 | Harness data and spawn helpers, session index/switch, liveness (`pane_has_agent`, `pane_is_live`, `pane_switch_target`), adoption, `visible_layout`, `refresh_hidden`, `reap_hidden`, `reload_managed_panes`. |
 | `status.py` | 188 | `pending_turn`, `session_status`, `session_files`/`read_session` with the parse cache, `load_groups`. |
 | `trash.py` | 729 | The delete preflight (`busy_reason`), the `SIGTERM`-only stop, trash load/prune/purge, `delete_session`, the `delete_subtree` cascade transaction, `restore_entry`, pane cleanup and the picker filter. |
-| `rows.py` | 496 | Recency, `canonical_group_names`, the tier map and limits, `GoalPlan`/`plan_goal`, `rows_for`, `row_key`. |
+| `rows.py` | 541 | Recency, `canonical_group_names`, the tier map and limits, `GoalPlan`/`plan_goal`, `rows_for`, `row_key`. |
 | `mouse.py` | 245 | `mouse_kind`, `click_kind`, drag/press/release helpers, `wheel_notch`, `more_click_action`, `cursor_for_key`, `mouse_debug`. |
 | `view.py` | 440 | `footer_items` (delegating to `keymap`), `footer_lines`, `hit_test`, `goal_hint`, `session_depths`, `follow_viewer_switch`, `highlighted_row`, `role_attr`, `fit_row`, `layout_lines`, `build_lines`, `draw`. |
 | `help.py` | 173 | The `?` keys menu: `help_lines`, `help_box_key`, `help_mouse_pick` and `help_box`, drawn through `boxes.run_picker`; long actions wrap onto non-selectable continuation lines. |
 | `boxes.py` | 923 | `run_picker` (with an optional pinned footer), the new-session box, the Move-to box and the project-grouped Trash box with its aligned rows and key handlers. |
-| `actions.py` | 609 | `present_session`, `PendingPresentation`, `new_session`, `detach_panel`, `parse_command` and `run_command` (the noun-verb command grammar), `prompt_line`, and every goal/session row action, including delete/restore/purge. |
+| `actions.py` | 530 | `present_session`, `PendingPresentation`, `new_session`, `detach_panel`, `apply_command` (the `:` prompt's side of `commands`), `prompt_line`, and every goal/session row action, including delete/restore/purge. |
+| `commands.py` | 447 | The noun-verb grammar (`parse_command`, `split_line`, `split_argv`), name/id resolution, `Context`, `Result` and `execute`, the one dispatcher. |
+| `cli.py` | 233 | The shell side: `run`, the text and `--json` output, and `list`. |
 
 Import direction, bottom-up; no cycles, nothing imports upward:
 `core` and `keymap` import nothing internal; `parsers`, `procs`, `tmuxctl` and
-`state` import only `core`; `goals` adds `state`; `status` adds `panes`,
+`state` import only `core`; `goals` adds `state`; `commands` adds `goals`,
+`parsers` and `state`; `status` adds `panes`,
 `tmuxctl`, `parsers`, `procs`, `state` and `goals`; `trash` adds `status`;
 `rows` adds `goals`; `view` adds `keymap`; `mouse`, `boxes`, `help` and
 `actions` may import any of them (`boxes` and `actions` call `trash`, never the
 reverse; `boxes` calls `actions`, never the reverse; `boxes` and `help` call
-`keymap` for their rendered rows); `main` may import any module, and
-`__main__.py` is the only module that imports `main`.
+`keymap` for their rendered rows); `actions` calls `commands`; `cli` imports
+`commands`, `goals`, `rows`, `state` and `status`, and only `main` imports it;
+`main` may import any module, and `__main__.py` is the only module that imports
+`main`. `cli` and `main` are the app layer, outside the facade.
 
 ## Data flow
 
@@ -244,7 +262,9 @@ directory, which is how the README screenshot runs a demo store in a temp dir.
   than seven days are pruned on start.
 
 All stores are cached by mtime and size and written atomically: re-read, write
-a temp file in the state dir, rename. A missing file means no goals, no done
+a temp file in the state dir, rename. One exclusive `flock` on `.lock` in the
+state dir spans the three steps, so concurrent processes (the panel and any
+number of command lines) never lose each other's writes. A missing file means no goals, no done
 marks or no trash; a corrupt or wrong-shape file hides that data, refuses
 edits, warns in the footer and is never overwritten. The old
 `~/.sassy-code-current` migrates in once on start, and the new file wins if

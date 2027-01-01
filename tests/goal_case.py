@@ -19,6 +19,16 @@ def session(sid: str, cwd: str, ts: float, title: str = "") -> panel.Session:
     )
 
 
+def run_command(
+    text, cwd, current=None, current_kind="goal", slice_parent="", session=None
+):
+    """Run one `:` line as the prompt does; (footer message, node)."""
+    result = panel.commands.execute_line(text, panel.commands.Context(
+        cwd, True, current, current_kind, slice_parent, session
+    ))
+    return result.message, result.node
+
+
 class GoalStoreCase(unittest.TestCase):
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()

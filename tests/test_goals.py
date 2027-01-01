@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.goal_case import GoalStoreCase, panel, session
+from tests.goal_case import GoalStoreCase, panel, run_command, session
 
 class StoreTests(GoalStoreCase):
     def test_missing_file_means_no_goals(self):
@@ -41,7 +41,9 @@ class StoreTests(GoalStoreCase):
             with self.assertRaises(OSError):
                 panel.create_goal("/p", "a")
         self.assertFalse(self.file.exists())
-        self.assertEqual(list(Path(panel.state.STATE_DIR).iterdir()), [])
+        self.assertEqual(
+            [p.name for p in Path(panel.state.STATE_DIR).iterdir()], [".lock"]
+        )
         with mock.patch.object(os, "replace", wraps=os.replace) as r:
             panel.create_goal("/p", "a")
         self.assertEqual(Path(r.call_args[0][1]), self.file)
@@ -74,7 +76,7 @@ class StoreTests(GoalStoreCase):
         with self.assertRaises(panel.GoalError):
             panel.create_goal("/p", "x")
         self.assertEqual(self.file.read_text(), "{")
-        text, goal = panel.run_command("goal create x", "/p")
+        text, goal = run_command("goal create x", "/p")
         self.assertEqual(text, panel.GOALS_UNREADABLE)
         self.assertIsNone(goal)
         self.assertEqual(self.file.read_text(), "{")
@@ -107,28 +109,28 @@ class CommandTests(GoalStoreCase):
         self.assertIsNone(key)
 
     def test_create_keeps_colons_in_the_name(self):
-        text, goal = panel.run_command("goal create API: v2 rewrite", "/p")
+        text, goal = run_command("goal create API: v2 rewrite", "/p")
         self.assertEqual(goal.name, "API: v2 rewrite")
         self.assertIn("created", text)
 
     def test_empty_name(self):
         for line in ("goal create", "goal create   "):
-            text, goal = panel.run_command(line, "/p")
+            text, goal = run_command(line, "/p")
             self.assertEqual(text, "goal needs a name")
             self.assertIsNone(goal)
         self.assertFalse(self.file.exists())
 
     def test_duplicate_in_project_is_refused_case_insensitively(self):
-        panel.run_command("goal create Auth rework", "/p")
-        text, goal = panel.run_command("goal create auth REWORK", "/p")
+        run_command("goal create Auth rework", "/p")
+        text, goal = run_command("goal create auth REWORK", "/p")
         self.assertIn("already exists", text)
         self.assertIsNone(goal)
         self.assertEqual(len(panel.load_goals()[0]["/p"]), 1)
-        text, goal = panel.run_command("goal create auth rework", "/q")
+        text, goal = run_command("goal create auth rework", "/q")
         self.assertIsNotNone(goal)
 
     def test_unknown_command(self):
-        text, goal = panel.run_command("nonsense stuff", "/p")
+        text, goal = run_command("nonsense stuff", "/p")
         self.assertEqual(text, "unknown command: nonsense")
         self.assertIsNone(goal)
 
@@ -138,7 +140,7 @@ class CommandTests(GoalStoreCase):
             ("goal foo bar", "goal foo"),
             ("session", "session"),
         ):
-            text, node = panel.run_command(line, "/p")
+            text, node = run_command(line, "/p")
             self.assertEqual(text, f"unknown command: {typed}")
             self.assertIsNone(node)
         self.assertFalse(self.file.exists())
@@ -148,29 +150,29 @@ class CommandTests(GoalStoreCase):
         before = self.file.read_text()
         for old in ("goal:create", "goal:rename", "slice:create",
                     "slice:rename", "session:rename"):
-            text, node = panel.run_command(f"{old} x", "/p", goal)
+            text, node = run_command(f"{old} x", "/p", goal)
             self.assertEqual(text, f"unknown command: {old}")
             self.assertIsNone(node)
         self.assertEqual(self.file.read_text(), before)
 
     def test_slice_create_command_targets_the_highlighted_goal(self):
         goal = panel.create_goal("/p", "Goal")
-        text, node = panel.run_command("slice create Phase two", "/p", goal)
+        text, node = run_command("slice create Phase two", "/p", goal)
         self.assertIn("created slice", text)
         self.assertEqual(node.parent, goal.id)
         panel.state._goals_cache = None
         self.assertEqual(len(panel.load_goals()[0]["/p"]), 2)
         # On a slice, the new slice is a sibling under the same parent.
-        text, sibling = panel.run_command(
+        text, sibling = run_command(
             "slice create Phase three", "/p", node, "slice"
         )
         self.assertEqual(sibling.parent, goal.id)
-        text, refused = panel.run_command("slice create x", "/p", None)
+        text, refused = run_command("slice create x", "/p", None)
         self.assertIn("highlight a goal", text)
         self.assertIsNone(refused)
 
     def test_no_project(self):
-        text, goal = panel.run_command("goal create x", None)
+        text, goal = run_command("goal create x", None)
         self.assertTrue(text)
         self.assertIsNone(goal)
 

@@ -8,6 +8,8 @@ overwritten.
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import os
 import shutil
@@ -342,18 +344,34 @@ def write_store_atomic(store: Store, data: dict) -> None:
 NO_WRITE = object()
 
 
+@contextlib.contextmanager
+def _store_lock():
+    """Hold the cross-process write lock for the state stores.
+
+    The lock is on its own file: `os.replace` swaps a store's inode.
+    """
+    ensure_state_dir()
+    with open(state_path(".lock"), "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield  # closing the file releases the lock
+
+
 def mutate_store(store: Store, apply):
     """Re-read a store, let *apply* edit it, write atomically.
+
+    One lock spans read, *apply* and write, so concurrent processes never lose
+    an update. It is not re-entrant: *apply* must not call `mutate_store`.
 
     A corrupt file is never overwritten. *apply* may raise the store's error
     to abort before anything is written, or return `NO_WRITE` to skip the
     write entirely. Returns whatever *apply* returns.
     """
-    data = read_store(store)
-    result = apply(data)
-    if result is not NO_WRITE:
-        write_store_atomic(store, data)
-        globals()[store.cache_var] = None
+    with _store_lock():
+        data = read_store(store)
+        result = apply(data)
+        if result is not NO_WRITE:
+            write_store_atomic(store, data)
+            globals()[store.cache_var] = None
     return result
 
 

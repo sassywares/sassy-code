@@ -97,6 +97,20 @@ def recency_top(
     return recency_entries(top)
 
 
+def top_goal_rows(
+    g: Group, children: dict[str, list[Goal]]
+) -> list[tuple[Goal, list[Session], float]]:
+    """(goal, subtree members, age) per top-level goal, for `recency_top`."""
+    return [
+        (
+            root,
+            _goals.goal_subtree_members(g, root, children),
+            goal_age_ts(g, root, children=children),
+        )
+        for root in _goals.goal_roots(g, children)
+    ]
+
+
 def group_name(cwd: str, home: str) -> str:
     """The readable name of a working directory: `root` for home, else its own
     folder name. Only the *display* name; grouping still keys on the full cwd."""

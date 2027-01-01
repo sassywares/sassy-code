@@ -10,10 +10,10 @@ from __future__ import annotations
 import curses
 import unicodedata
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
-from panel import core, goals as _goals, panes as _panes, procs as _procs
-from panel import parsers as _parsers, rows as _rows
+from panel import commands as _commands, core, goals as _goals
+from panel import panes as _panes, procs as _procs, rows as _rows
 from panel import state as _state, status as _status, tmuxctl as _tmux
 from panel import trash as _trash
 from panel.core import Group, Goal, Session
@@ -34,84 +34,6 @@ def slice_parent_for_row(row: tuple | None) -> str:
             return ""
         return goal.parent if _goals.goal_is_slice(g, goal) else goal.id
     return ""
-
-
-@dataclass(frozen=True)
-class Command:
-    """A parsed command line: noun, verb, then the remaining words as typed."""
-    noun: str
-    verb: str = ""
-    rest: str = ""
-
-
-def parse_command(text: str) -> Command | None:
-    """Split a `:` line into a `Command`; None for an empty line."""
-    parts = text.strip().lstrip(":").split(None, 2)
-    return Command(*parts) if parts else None
-
-
-def run_command(
-    text: str,
-    cwd: str | None,
-    current: Goal | None = None,
-    current_kind: str = "goal",
-    slice_parent: str = "",
-    session: Session | None = None,
-) -> tuple[str, Goal | Session | None]:
-    """Run a `:` command line; returns (footer message, node to select).
-
-    *current* is the highlighted goal or slice; *current_kind* says which, so
-    `goal rename` and `slice rename` only touch the matching node (A5).
-    *slice_parent* lets `:slice create` target the container of a session row;
-    *session* is the highlighted session for `session rename`.
-    """
-    command = parse_command(text)
-    if command is None:
-        return "", None
-    noun, arg = command.noun, command.rest
-    action = (noun, command.verb)
-
-    def fail(e: Exception) -> tuple[str, None]:
-        return _state._store_error_message(_state.GOALS_STORE, e), None
-
-    if action == ("session", "rename"):
-        if session is None:
-            return "highlight a session to rename it", None
-        try:
-            name = _parsers.write_title(session.path, session.harness, arg)
-        except _parsers.TitleError as e:
-            return str(e), None
-        return f"renamed session to '{name}'", session
-    if action in (("goal", "rename"), ("slice", "rename")):
-        if cwd is None or current is None or current_kind != noun:
-            return f"highlight a {noun} to rename it", None
-        try:
-            name = _goals.rename_goal(cwd, current.id, arg, noun)
-        except (_state.GoalError, OSError) as e:
-            return fail(e)
-        return f"renamed {noun} to '{name}'", replace(current, name=name)
-    if action == ("slice", "create"):
-        parent = slice_parent
-        if not parent and current is not None:
-            parent = current.parent if current_kind == "slice" else current.id
-        if cwd is None or not parent:
-            return "highlight a goal to create a slice in", None
-        try:
-            node = _goals.create_slice(cwd, parent, arg)
-        except (_state.GoalError, OSError) as e:
-            return fail(e)
-        return f"created slice '{node.name}'", node
-    if action != ("goal", "create"):
-        known = noun in ("goal", "slice", "session")
-        typed = f"{noun} {command.verb}".rstrip() if known else noun
-        return f"unknown command: {typed}", None
-    if cwd is None:
-        return "no project to put a goal in", None
-    try:
-        goal = _goals.create_goal(cwd, arg)
-    except (_state.GoalError, OSError) as e:
-        return fail(e)
-    return f"created goal '{goal.name}'", goal
 
 
 def _present_pane(
@@ -361,31 +283,30 @@ def prompt_line(stdscr, label: str, initial: str = ""):
 def apply_command(
     typed: str, row: tuple | None, groups: list[Group], collapsed: set[str]
 ) -> tuple[str, tuple | None]:
-    """Run a `:` line against the highlighted row's project.
+    """Run a `:` line against the highlighted row, or the target it names.
 
-    Returns (footer message, row key to select). A created goal un-collapses
-    its project and reloads the goals so the cursor can land on it.
+    Returns (footer message, row key to select). A changed goal or slice
+    un-collapses its project and reloads the goals so the cursor can land on it.
     """
-    cwd = row[1].cwd if row else None
-    current_kind = row[0] if row and row[0] in ("goal", "slice") else "goal"
+    kind = row[0] if row and row[0] in ("goal", "slice") else "goal"
     current = row[2] if row and row[0] in ("goal", "slice") else None
     session = row[2] if row and row[0] == "session" else None
-    text, node = run_command(
-        typed, cwd, current, current_kind, slice_parent_for_row(row), session
-    )
-    message = f" {text} " if text else ""
+    result = _commands.execute_line(typed, _commands.Context(
+        row[1].cwd if row else None, True, current, kind,
+        slice_parent_for_row(row), session,
+    ))
+    message = f" {result.message} " if result.message else ""
+    node = result.node
     if isinstance(node, Session):
         # A renamed transcript keeps its row; nothing in goals.json moved.
         return message, ("session", node.id, node.cwd)
     if node is None:
         return message, None
-    collapsed.discard(cwd)
+    collapsed.discard(result.project)
     _goals.attach_goals(groups)
-    if row and row[0] in ("goal", "slice") and row[2].id == node.id:
-        kind = row[0]
-    else:
-        kind = "slice" if node.parent else "goal"
-    return message, (kind, node.id, cwd)
+    return message, (
+        "slice" if result.slice else "goal", node.id, result.project
+    )
 
 
 NO_GOAL_ROW = " highlight a goal or slice first "

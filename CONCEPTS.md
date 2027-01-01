@@ -161,11 +161,15 @@ transfer.*
 **Mouse** — hit-tested clicks select; a second click **presents**; a
 press-and-release **moves**. Gestures: [`README.md`](README.md#mouse).
 
-**Command line** — the `:` prompt. A command is a noun, then a verb
-(`goal create`, `goal rename`, `slice create`, `slice rename`,
-`session rename`) and the rest its argument, so a name may contain `:`. Unlike
-`/`, which only filters, it changes state; refusals appear in the footer.
-*Avoid: palette, ex mode.*
+**Command line** — the `:` prompt, and the same commands from a shell through
+`main`. A command is a noun, then a verb (`goal` or `slice` with `create`,
+`rename`, `done`, `reopen`; `session rename` in the prompt only) and the
+argument, so a name may contain `:`. Options (`--goal`, `--slice`,
+`--project`) go anywhere among the words and a bare `--` ends them. `--goal` and `--slice` take a name or an id. With no target named,
+the prompt acts on the highlighted row; the shell has none and refuses. The
+shell adds `list` and `--json`. Unlike `/`, which only filters, a command
+changes state; refusals appear in the footer or on standard error. *Avoid:
+palette, ex mode.*
 
 ## The repository
 

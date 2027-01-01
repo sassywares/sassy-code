@@ -36,6 +36,7 @@ mark (`✗` > `●` > `◐`) beside its age.
 - [Quick start](#quick-start)
 - [Keys](#keys)
 - [Mouse](#mouse)
+- [Command line](#command-line)
 - [Optional: add an alias](#optional-add-an-alias)
 - [How it works](#how-it-works)
   - [Background lifecycle](#background-lifecycle)
@@ -224,6 +225,14 @@ highlighted slice's parent); both refuse empty or case-insensitive duplicate
 names under the same parent. `:session rename <name>` (or `R` on a session)
 writes the harness title; an empty or whitespace-only name refuses.
 
+`:goal done`, `:goal reopen`, `:slice done` and `:slice reopen` act on the
+highlighted goal or slice; a row of the other kind is refused in the footer. The
+`:` line also takes the [command line](#command-line)'s `--goal`, `--slice` and
+`--project` options, anywhere among the words (`:goal done --goal "Auth v2"`);
+they win over the highlight. Any other word starting with `--` is refused unless
+it follows a bare `--`, and `--json` and `--all` work only from a shell.
+`:session rename` takes its words verbatim.
+
 `D` on a session asks `Delete session '<title>'? y/n` in the footer. Deleting is
 soft: the transcript moves to the trash and can be restored. It refuses, naming
 the reason, while a turn or background work is unresolved, while the transcript
@@ -311,6 +320,61 @@ mouse support simply gets no mouse events, and the keyboard path is unchanged.
 Hold `Shift` while dragging to select terminal text as usual: the terminal
 handles `Shift`-drag itself, so the panel never sees it. Without `Shift`, a drag
 that starts on a session row is a move.
+
+## Command line
+
+Goals and slices can also be managed from a shell. `main` with no arguments
+opens the panel; with arguments it runs one command and exits, needing neither a
+running panel nor tmux. With the alias below:
+
+```sh
+sassy-code list                                   # this directory's project
+sassy-code list --all                             # every project
+sassy-code goal create Auth rewrite
+sassy-code goal rename --goal "Auth rewrite" Auth v2
+sassy-code goal done --goal "Auth v2"
+sassy-code goal reopen --goal "Auth v2"
+sassy-code slice create --goal "Auth v2" Tokens
+sassy-code slice rename --goal "Auth v2" --slice Tokens Sessions
+sassy-code slice done --goal "Auth v2" --slice Sessions
+sassy-code slice reopen --goal "Auth v2" --slice Sessions
+```
+
+A command is a noun, a verb and the new name, with options anywhere among the
+words. `--goal` and
+`--slice` take a name (any case) or an id; a slice is named beside its goal, or
+by `--slice <id>` alone. The project is the directory you run it in, or
+`--project <path>`; an id is also found in other projects when `--project` is
+not given. Any other word starting with `--` is refused as an unknown option;
+after a bare `--` every word is part of the name. `goal create --project` takes
+an existing directory or a project already in the goal store, and a path the
+store does not know has its symlinks resolved. A goal in a directory with no
+sessions is stored and listed here, but the panel shows it only once that
+project has a session.
+
+A change prints one line with the ids it touched; `create` also names the
+project. `done` and `reopen` are
+separate verbs, so repeating one prints `no change` and succeeds. A refusal
+prints one line on standard error, exits 1 and changes nothing; an unknown name
+lists the available ones and never creates anything. An open panel picks a
+change up on its next refresh, about two seconds.
+
+`--json` prints one object instead:
+
+```json
+{"ok": true, "action": "slice done", "changed": true, "project": "/path",
+ "goal": {"id": "…", "name": "Auth v2", "done": false},
+ "slice": {"id": "…", "name": "Sessions", "done": true}}
+```
+
+`slice` is `null` for goal commands. A refusal with `--json` is
+`{"ok": false, "action": "…", "changed": false, "error": "…"}` on standard
+error. `list --json` is `{"ok": true, "action": "list", "changed": false,
+"projects": [...]}`, each project holding `project`, `goals` and loose
+`sessions`; a goal has `id`, `name`, `done`, `sessions` and `slices`, a slice
+the same without `slices`, and a session `id`, `title`, `status`, `harness` and
+`last_active` (epoch seconds). Goal and slice commands read only the goal store;
+`list` reads every transcript, so it takes a few seconds on a large history.
 
 ## Optional: add an alias
 
@@ -448,7 +512,7 @@ the refresh stays cheap.
 
 ## Files
 
-- `main` — tmux launcher and layout.
+- `main` — tmux launcher and layout; with arguments, the command line.
 - `panel/` — the curses control panel package.
 - `tests/` — isolated tmux lifecycle, key-binding and unit tests.
 - `docs/` — architecture, durable learnings, plans.

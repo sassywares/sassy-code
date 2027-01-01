@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from panel import state as _state
 from panel.core import STATUS, clean_name
@@ -152,7 +152,35 @@ def _record_is_slice(records: list[dict], record: dict) -> bool:
     )
 
 
-def _create_node(cwd: str, parent: str, name: str, noun: str) -> Goal:
+@dataclass(frozen=True)
+class Written:
+    """The goal or slice a mutation addressed, as that mutation left it."""
+
+    goal: Goal
+    slice: Goal | None
+    changed: bool
+
+    @property
+    def node(self) -> Goal:
+        return self.slice or self.goal
+
+
+def _written(records: list[dict], goal_id: str, changed: bool) -> Written:
+    """Describe *goal_id* from the records in hand, without a second read."""
+    parents = _normalized_parents(
+        records, lambda r: r["id"], _record_parent
+    )
+    root = goal_id
+    while parents[root]:
+        root = parents[root]
+    node = _state.goal_from_record(_find_goal_in(records, goal_id))
+    if root == goal_id:
+        return Written(node, None, changed)
+    top = _state.goal_from_record(_find_goal_in(records, root))
+    return Written(top, node, changed)
+
+
+def create_node(cwd: str, parent: str, name: str, noun: str) -> Written:
     """Create a top-level goal (empty *parent*) or a slice under *parent*."""
     name = _clean_goal_name(name, noun)
     record = {
@@ -165,7 +193,10 @@ def _create_node(cwd: str, parent: str, name: str, noun: str) -> Goal:
         "parent": parent,
     }
 
+    written = None
+
     def apply(data: dict) -> None:
+        nonlocal written
         goals = data["projects"].setdefault(cwd, [])
         if parent:
             container = _find_goal_in(goals, parent)
@@ -177,19 +208,20 @@ def _create_node(cwd: str, parent: str, name: str, noun: str) -> Goal:
             container["done"] = False
         _check_name_free(data, cwd, name, parent)
         goals.append(record)
+        written = _written(goals, record["id"], True)
 
     mutate_goals(apply)
-    return _state.goal_from_record(record)
+    return written
 
 
 def create_goal(cwd: str, name: str, parent: str = "") -> Goal:
     """Create a goal. *parent* is empty for top-level; slices use create_slice."""
-    return _create_node(cwd, parent, name, "goal")
+    return create_node(cwd, parent, name, "goal").node
 
 
 def create_slice(cwd: str, parent: str, name: str) -> Goal:
     """Create a slice under the top-level goal *parent* (D13, D16)."""
-    return _create_node(cwd, parent, name, "slice")
+    return create_node(cwd, parent, name, "slice").node
 
 
 def _find_goal_in(goals: list[dict], goal_id: str) -> dict:
@@ -340,40 +372,62 @@ def _check_name_free(
 
 def rename_goal(
     cwd: str, goal_id: str, name: str, noun: str = "goal"
-) -> str:
-    """Rename a goal or slice; returns the stored name (A1, A5)."""
+) -> Written:
+    """Name a goal or slice (A1, A5); the same name writes nothing."""
     name = _clean_goal_name(name, noun)
+    written = None
 
-    def apply(data: dict) -> None:
+    def apply(data: dict):
+        nonlocal written
         record = _find_goal(data, cwd, goal_id)
         records = data["projects"][cwd]
-        parents = _normalized_parents(
-            records, lambda r: r["id"], _record_parent
-        )
-        _check_name_free(
-            data, cwd, name, parents.get(goal_id, ""), goal_id
-        )
-        record["name"] = name
+        changed = record["name"] != name
+        if changed:
+            parents = _normalized_parents(
+                records, lambda r: r["id"], _record_parent
+            )
+            _check_name_free(
+                data, cwd, name, parents.get(goal_id, ""), goal_id
+            )
+            record["name"] = name
+        written = _written(records, goal_id, changed)
+        return None if changed else _state.NO_WRITE
 
     mutate_goals(apply)
-    return name
+    return written
+
+
+def _mark_done(record: dict, done: bool) -> None:
+    """Marking done collapses; reopening expands."""
+    record["done"] = done
+    record["collapsed"] = done
 
 
 def toggle_goal_done(cwd: str, goal_id: str) -> bool:
-    """Flip a goal's done flag; returns the new value (D15).
-
-    Marking done collapses it; reopening expands it.
-    """
+    """Flip a goal's done flag; returns the new value (D15)."""
     def apply(data: dict) -> bool:
         record = _find_goal(data, cwd, goal_id)
-        record["done"] = not record.get("done")
-        if record["done"]:
-            record["collapsed"] = True
-        else:
-            record["collapsed"] = False
+        _mark_done(record, not record.get("done"))
         return record["done"]
 
     return mutate_goals(apply)
+
+
+def set_goal_done(cwd: str, goal_id: str, done: bool) -> Written:
+    """Mark a goal done or open; one already there writes nothing."""
+    written = None
+
+    def apply(data: dict):
+        nonlocal written
+        record = _find_goal(data, cwd, goal_id)
+        changed = bool(record.get("done")) != done
+        if changed:
+            _mark_done(record, done)
+        written = _written(data["projects"][cwd], goal_id, changed)
+        return None if changed else _state.NO_WRITE
+
+    mutate_goals(apply)
+    return written
 
 
 def _doomed_goal_ids(records: list[dict], goal_id: str) -> set[str]:

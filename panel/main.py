@@ -17,7 +17,8 @@ import os
 import sys
 import time
 
-from panel import actions as _actions, boxes as _boxes, core, goals as _goals
+from panel import actions as _actions, boxes as _boxes, cli as _cli, core
+from panel import goals as _goals
 from panel import help as _help
 from panel import mouse as _mouse, panes as _panes, rows as _rows
 from panel import state as _state, status as _status, tmuxctl as _tmux
@@ -716,14 +717,7 @@ def list_lines(groups: list[Group]) -> list[str]:
         children, _ = _goals.goal_tree(g)
         out.append(labels.get(g.cwd, g.cwd))
         member_ids = _rows.goal_member_ids(g)
-        goal_rows = [
-            (
-                root,
-                _goals.goal_subtree_members(g, root, children),
-                _rows.goal_age_ts(g, root, children=children),
-            )
-            for root in _goals.goal_roots(g, children)
-        ]
+        goal_rows = _rows.top_goal_rows(g, children)
         loose = [s for s in g.sessions if s.id not in member_ids]
         for _, kind, item, members in _rows.recency_top(loose, goal_rows):
             if kind == "session":
@@ -737,6 +731,10 @@ def list_lines(groups: list[Group]) -> list[str]:
 
 
 def main():
+    # `main <args>` arrives as `cli <caller cwd> <args>`; see `panel.cli`.
+    if sys.argv[1:2] == ["cli"]:
+        caller = sys.argv[2] if len(sys.argv) > 2 else ""
+        sys.exit(_cli.run(sys.argv[3:], caller))
     ap = argparse.ArgumentParser()
     ap.add_argument("--target", required=False, help="tmux pane id to control")
     ap.add_argument("--list", action="store_true", help="print parsed list and exit")

@@ -8,8 +8,8 @@ in [`docs/architecture.md`](docs/architecture.md); the words are in
 
 | Path | Role |
 |---|---|
-| `main` | Bash launcher. Builds the `sassy-code` session and layout, starts the panel with the viewer pane id, owns the tmux key bindings. |
-| `panel/` | The stdlib-only curses package. `__init__.py` is the read-only facade; `__main__.py` is the `-m` shim; `main.py` holds `App` and `main()`; `keymap.py` is the one binding table and `help.py` the `?` menu. |
+| `main` | Bash launcher. Builds the `sassy-code` session and layout, starts the panel with the viewer pane id, owns the tmux key bindings. With arguments it runs the command line instead. |
+| `panel/` | The stdlib-only curses package. `__init__.py` is the read-only facade; `__main__.py` is the `-m` shim; `main.py` holds `App` and `main()`; `keymap.py` is the one binding table and `help.py` the `?` menu; `commands.py` is the one command dispatcher and `cli.py` its shell output. |
 | `docs/architecture.md` | The one system picture: how it works. |
 | `docs/solutions/` | Durable learnings and past bugs. Read the relevant entry before re-investigating a problem. |
 | `CONCEPTS.md` | Vocabulary. Read before adding or renaming a user-facing term. |
@@ -135,7 +135,8 @@ bash tests/shot-gate.sh                     # screenshot release gate, throwaway
 ```
 
 The discover run covers the store, row, mouse and move suites plus
-`test_sessions`, `test_claude_sessions`, `test_selection`, `test_reload`,
+`test_cli`, `test_sessions`, `test_claude_sessions`, `test_selection`,
+`test_reload`,
 `test_shot_render` (the screenshot renderer, loaded by path from the skill) and
 `test_shot_env` (the two env knobs that fixture needs).
 Tmux tests use an isolated server (`tmux -L`, `-f /dev/null`). Tmux mouse tests
