@@ -75,12 +75,12 @@ Give any Pi or Claude Code session opened through the panel the ability to manag
 
 | Phase | Goal | Status |
 |-------|------|--------|
-| P1 | One grammar in the `:` prompt | In progress |
-| P2 | The `sassy-code` CLI for goals, slices and listing | In progress |
-| P3 | Session commands and caller resolution | In progress |
-| P4 | The agent control skill | In progress |
-| P5 | Launch injection | In progress |
-| P6 | Experiments and fallbacks | In progress |
+| P1 | One grammar in the `:` prompt | Done |
+| P2 | The `sassy-code` CLI for goals, slices and listing | Done |
+| P3 | Session commands and caller resolution | Done |
+| P4 | The agent control skill | Done |
+| P5 | Launch injection | Done |
+| P6 | Experiments and fallbacks | Done |
 
 Status values: `Pending` | `In progress` | `Blocked` | `Done` | `Withdrawn — R<nn>`
 
@@ -106,9 +106,9 @@ Status values: `Pending` | `In progress` | `Blocked` | `Done` | `Withdrawn — R
 
 | ID | Check | Mode | Status | Notes |
 |----|-------|------|--------|-------|
-| P1-Q1 | In the panel, `:goal create Demo` makes a goal and lands the cursor on it | Manual | Pending | |
-| P1-Q2 | `R` on a goal, a slice and a session opens the prompt with the new spelling and a blank name, and typing a name renames it | Manual | Pending | |
-| P1-Q3 | `:goal:create Demo` shows `unknown command` in the footer and changes nothing | Manual | Pending | |
+| P1-Q1 | In the panel, `:goal create Demo` makes a goal and lands the cursor on it | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P1-Q2 | `R` on a goal, a slice and a session opens the prompt with the new spelling and a blank name, and typing a name renames it | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P1-Q3 | `:goal:create Demo` shows `unknown command` in the footer and changes nothing | Manual | Done | Approved by the user at the gate, 2027-01-01 |
 
 ### P2 — The `sassy-code` CLI for goals, slices and listing
 
@@ -130,11 +130,11 @@ Status values: `Pending` | `In progress` | `Blocked` | `Done` | `Withdrawn — R
 
 | ID | Check | Mode | Status | Notes |
 |----|-------|------|--------|-------|
-| P2-Q1 | With the panel open, run `sassy-code goal create "CLI demo"` in another terminal; the goal appears in the panel within a few seconds | Manual | Pending | |
-| P2-Q2 | Create a slice under it by goal name, mark the slice done, run the same command again and see `no change`, then reopen it | Manual | Pending | |
-| P2-Q3 | `sassy-code list` shows the current project's tree with ids, and `--all` shows every project | Manual | Pending | |
-| P2-Q4 | A misspelled goal name is refused, lists the available names, and changes nothing | Manual | Pending | |
-| P2-Q5 | A goal command returns in about a second | Manual | Pending | |
+| P2-Q1 | With the panel open, run `sassy-code goal create "CLI demo"` in another terminal; the goal appears in the panel within a few seconds | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P2-Q2 | Create a slice under it by goal name, mark the slice done, run the same command again and see `no change`, then reopen it | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P2-Q3 | `sassy-code list` shows the current project's tree with ids, and `--all` shows every project | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P2-Q4 | A misspelled goal name is refused, lists the available names, and changes nothing | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P2-Q5 | A goal command returns in about a second | Manual | Done | Approved by the user at the gate, 2027-01-01 |
 
 ### P3 — Session commands and caller resolution
 
@@ -156,11 +156,11 @@ Status values: `Pending` | `In progress` | `Blocked` | `Done` | `Withdrawn — R
 
 | ID | Check | Mode | Status | Notes |
 |----|-------|------|--------|-------|
-| P3-Q1 | In a Claude Code session opened through the panel, run the launcher by its full path with `session move --goal "CLI demo"` and no session id; that session's row moves under the goal | Manual | Pending | |
-| P3-Q2 | The same in a Pi session | Manual | Pending | |
-| P3-Q3 | `session done` with no id is refused with the reason; with another session's id it marks that row done | Manual | Pending | |
-| P3-Q4 | A prefix matching two sessions is refused and lists both | Manual | Pending | |
-| P3-Q5 | In the panel, `:session move` with a goal named moves the highlighted session, and on a goal row it is refused in the footer | Manual | Pending | |
+| P3-Q1 | In a Claude Code session opened through the panel, run the launcher by its full path with `session move --goal "CLI demo"` and no session id; that session's row moves under the goal | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P3-Q2 | The same in a Pi session | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P3-Q3 | `session done` with no id is refused with the reason; with another session's id it marks that row done | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P3-Q4 | A prefix matching two sessions is refused and lists both | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P3-Q5 | In the panel, `:session move` with a goal named moves the highlighted session, and on a goal row it is refused in the footer | Manual | Done | Approved by the user at the gate, 2027-01-01 |
 
 ### P4 — The agent control skill
 
@@ -180,9 +180,9 @@ Status values: `Pending` | `In progress` | `Blocked` | `Done` | `Withdrawn — R
 
 | ID | Check | Mode | Status | Notes |
 |----|-------|------|--------|-------|
-| P4-Q1 | Start Claude Code by hand with the skill loaded and ask it to create a goal with two slices and file itself under one; the panel shows the result | Manual | Pending | |
-| P4-Q2 | The same in Pi | Manual | Pending | |
-| P4-Q3 | The skill reads correctly to you: nothing in it names a harness-specific step | Manual | Pending | |
+| P4-Q1 | Start Claude Code by hand with the skill loaded and ask it to create a goal with two slices and file itself under one; the panel shows the result | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P4-Q2 | The same in Pi | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P4-Q3 | The skill reads correctly to you: nothing in it names a harness-specific step | Manual | Done | Approved by the user at the gate, 2027-01-01 |
 
 ### P5 — Launch injection
 
@@ -203,11 +203,11 @@ Status values: `Pending` | `In progress` | `Blocked` | `Done` | `Withdrawn — R
 
 | ID | Check | Mode | Status | Notes |
 |----|-------|------|--------|-------|
-| P5-Q1 | Open a new Claude Code session through the panel and ask it to file itself under a goal; it does so without a permission prompt | Manual | Pending | |
-| P5-Q2 | The same in a new Pi session | Manual | Pending | |
-| P5-Q3 | Resume an older session of each harness through the panel and repeat | Manual | Pending | |
-| P5-Q4 | Start sassy-code with `SASSY_CODE_AGENT_CONTROL=0`; a new session has no `sassy-code` command and no skill | Manual | Pending | |
-| P5-Q5 | Status marks, swapping between sessions and background reaping behave as before with injection on | Manual | Pending | |
+| P5-Q1 | Open a new Claude Code session through the panel and ask it to file itself under a goal; it does so without a permission prompt | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P5-Q2 | The same in a new Pi session | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P5-Q3 | Resume an older session of each harness through the panel and repeat | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P5-Q4 | Start sassy-code with `SASSY_CODE_AGENT_CONTROL=0`; a new session has no `sassy-code` command and no skill | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P5-Q5 | Status marks, swapping between sessions and background reaping behave as before with injection on | Manual | Done | Approved by the user at the gate, 2027-01-01 |
 
 ### P6 — Experiments and fallbacks
 
@@ -228,10 +228,10 @@ Status values: `Pending` | `In progress` | `Blocked` | `Done` | `Withdrawn — R
 
 | ID | Check | Mode | Status | Notes |
 |----|-------|------|--------|-------|
-| P6-Q1 | Run a structured workflow from an unmodified skill in an injected session; its parts appear as a goal with slices | Manual | Pending | |
-| P6-Q2 | Do a small one-off task in an injected session; the agent leaves the panel alone | Manual | Pending | |
-| P6-Q3 | In a Pi pane, run `/new`, then ask the agent to file itself; the new session is the one that moves | Manual | Pending | |
-| P6-Q4 | The solutions entry matches what you saw | Manual | Pending | |
+| P6-Q1 | Run a structured workflow from an unmodified skill in an injected session; its parts appear as a goal with slices | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P6-Q2 | Do a small one-off task in an injected session; the agent leaves the panel alone | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P6-Q3 | In a Pi pane, run `/new`, then ask the agent to file itself; the new session is the one that moves | Manual | Done | Approved by the user at the gate, 2027-01-01 |
+| P6-Q4 | The solutions entry matches what you saw | Manual | Done | Approved by the user at the gate, 2027-01-01 |
 
 ## Revisions
 
