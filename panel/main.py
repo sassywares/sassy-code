@@ -261,6 +261,8 @@ class App:
             typed, row, self.groups, self.collapsed
         )
         self.say(text, key)
+        if key and key[0] == "session":
+            self.groups = _status.load_groups()  # a done mark is a status
         return key
 
     def quit_keys(self) -> bool:

@@ -339,6 +339,30 @@ def _claude_is_working(status, pid: int, procs: list[Proc]) -> bool:
     return not commands or not all(map(is_server_command, commands))
 
 
+def registry_dir(harness: str) -> str:
+    """Where *harness* records its running processes, or "" if it does not."""
+    spec = core.HARNESS[harness].get("registry")
+    if not spec:
+        return ""
+    store, name = spec
+    return os.path.join(
+        os.path.dirname(os.path.normpath(getattr(core, store))), name
+    )
+
+
+def registry_record(harness: str, pid: int) -> dict:
+    """The live record of one process; {} when missing or unreadable."""
+    directory = registry_dir(harness)
+    if not directory:
+        return {}
+    try:
+        with open(os.path.join(directory, f"{pid}.json"), encoding="utf-8") as f:
+            record = json.load(f)
+    except (OSError, ValueError):
+        return {}  # exited, or caught mid-write
+    return record if isinstance(record, dict) else {}
+
+
 def working_claude_sessions(procs: list[Proc]) -> set[str]:
     """Session ids whose Claude Code process has work running right now.
 
@@ -350,9 +374,7 @@ def working_claude_sessions(procs: list[Proc]) -> set[str]:
     an empty snapshot is unknown, not dead, and skips that check. Versions
     that write no status simply never appear here.
     """
-    directory = os.path.join(
-        os.path.dirname(os.path.normpath(core.CLAUDE_SESSIONS_DIR)), "sessions"
-    )
+    directory = registry_dir("claude")
     try:
         names = os.listdir(directory)
     except OSError:
@@ -365,12 +387,9 @@ def working_claude_sessions(procs: list[Proc]) -> set[str]:
             continue
         if procs and not command_is_claude(commands.get(pid, "")):
             continue
-        try:
-            with open(os.path.join(directory, name), encoding="utf-8") as f:
-                record = json.load(f)
-        except (OSError, ValueError):
-            continue  # exited, or caught mid-write: the next refresh reads it
-        if isinstance(record, dict) and _claude_is_working(
+        # An unreadable record is read again at the next refresh.
+        record = registry_record("claude", int(pid))
+        if record and _claude_is_working(
             record.get("status"), int(pid), procs
         ):
             busy.add(str(record.get("sessionId") or ""))

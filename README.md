@@ -226,12 +226,14 @@ names under the same parent. `:session rename <name>` (or `R` on a session)
 writes the harness title; an empty or whitespace-only name refuses.
 
 `:goal done`, `:goal reopen`, `:slice done` and `:slice reopen` act on the
-highlighted goal or slice; a row of the other kind is refused in the footer. The
-`:` line also takes the [command line](#command-line)'s `--goal`, `--slice` and
-`--project` options, anywhere among the words (`:goal done --goal "Auth v2"`);
-they win over the highlight. Any other word starting with `--` is refused unless
-it follows a bare `--`, and `--json` and `--all` work only from a shell.
-`:session rename` takes its words verbatim.
+highlighted goal or slice, and `:session move`, `:session rename`,
+`:session done` and `:session reopen` on the highlighted session; a row of
+another kind is refused in the footer. The `:` line also takes the
+[command line](#command-line)'s `--goal`, `--slice`, `--loose`, `--session` and
+`--project` options, anywhere among the words (`:goal done --goal "Auth v2"`,
+`:session move --goal "Auth v2"`); a named target wins over the highlight. Any
+other word starting with `--` is refused unless it follows a bare `--`, and
+`--json` and `--all` work only from a shell.
 
 `D` on a session asks `Delete session '<title>'? y/n` in the footer. Deleting is
 soft: the transcript moves to the trash and can be restored. It refuses, naming
@@ -323,7 +325,7 @@ that starts on a session row is a move.
 
 ## Command line
 
-Goals and slices can also be managed from a shell. `main` with no arguments
+Goals, slices and sessions can also be managed from a shell. `main` with no arguments
 opens the panel; with arguments it runs one command and exits, needing neither a
 running panel nor tmux. With the alias below:
 
@@ -338,19 +340,53 @@ sassy-code slice create --goal "Auth v2" Tokens
 sassy-code slice rename --goal "Auth v2" --slice Tokens Sessions
 sassy-code slice done --goal "Auth v2" --slice Sessions
 sassy-code slice reopen --goal "Auth v2" --slice Sessions
+sassy-code session move --goal "Auth v2"          # the calling session
+sassy-code session move --goal "Auth v2" --slice Sessions
+sassy-code session move --loose
+sassy-code session rename Token refresh
+sassy-code session done --session 0199aaaa        # always needs --session
+sassy-code session reopen --session 0199aaaa
 ```
 
 A command is a noun, a verb and the new name, with options anywhere among the
 words. `--goal` and
 `--slice` take a name (any case) or an id; a slice is named beside its goal, or
-by `--slice <id>` alone. The project is the directory you run it in, or
-`--project <path>`; an id is also found in other projects when `--project` is
-not given. Any other word starting with `--` is refused as an unknown option;
+by `--slice <id>` alone. The project is the calling session's when there is one,
+else the directory you run it in, or `--project <path>`; an id is also found in
+other projects when `--project` is not given. Any other word starting with `--` is refused as an unknown option;
 after a bare `--` every word is part of the name. `goal create --project` takes
 an existing directory or a project already in the goal store, and a path the
 store does not know has its symlinks resolved. A goal in a directory with no
 sessions is stored and listed here, but the panel shows it only once that
 project has a session.
+
+### Session commands
+
+`--session` takes a full session id or a unique prefix, in any project; a prefix
+that matches several is refused with the matches listed (the first ten, then a
+count). A title never names a session. Without `--session`, `move`, `rename`
+and `reopen` act on the calling session:
+
+1. the session the calling tmux pane (`$TMUX_PANE`) holds: for Claude Code,
+   the one its live registry records for the running process (which follows
+   `/clear` and `/resume`); otherwise the pane's tag and command line, following
+   a Pi `/handoff`, `/fork` or `/clone`;
+2. else, when the pane gives no session, the id in `SASSY_CODE_SESSION`;
+3. else the command is refused and asks for `--session`.
+
+The answer is used only when that session is mid-turn, as one running a command
+through its agent is. Otherwise, or when two sessions could both be the caller,
+the command is refused as unconfirmed and asks for `--session`. So a command
+typed by hand from an idle agent pane needs `--session`, and so does one from
+background work that outlives its turn. A Pi `/new` or `/resume` leaves no
+trace the pane lookup can follow: the old session is idle, so it is refused.
+
+`session done` always needs `--session`: a session that marks itself done
+reopens on its next output. A session command acts in the session's own project:
+`move` files it in a goal or slice of that project, or with `--loose` at the top
+level, where it stays even if a parent session is in a goal. A goal from another
+project, or a different `--project`, is refused. `rename` writes the harness's
+title line, as `R` does.
 
 A change prints one line with the ids it touched; `create` also names the
 project. `done` and `reopen` are
@@ -364,17 +400,25 @@ change up on its next refresh, about two seconds.
 ```json
 {"ok": true, "action": "slice done", "changed": true, "project": "/path",
  "goal": {"id": "…", "name": "Auth v2", "done": false},
- "slice": {"id": "…", "name": "Sessions", "done": true}}
+ "slice": {"id": "…", "name": "Sessions", "done": true},
+ "session": null}
 ```
 
-`slice` is `null` for goal commands. A refusal with `--json` is
+`slice` is `null` for goal commands and `session` for goal and slice commands. A
+session command gives `"session": {"id": "…", "title": "…", "harness": "pi",
+"project": "/path"}`, with `goal` and `slice` set only by a `move` into one. A
+refusal with `--json` is
 `{"ok": false, "action": "…", "changed": false, "error": "…"}` on standard
 error. `list --json` is `{"ok": true, "action": "list", "changed": false,
 "projects": [...]}`, each project holding `project`, `goals` and loose
 `sessions`; a goal has `id`, `name`, `done`, `sessions` and `slices`, a slice
 the same without `slices`, and a session `id`, `title`, `status`, `harness` and
-`last_active` (epoch seconds). Goal and slice commands read only the goal store;
-`list` reads every transcript, so it takes a few seconds on a large history.
+`last_active` (epoch seconds). Goal and slice commands read the goal store.
+Without `--project` they also look for the calling session, which parses its
+transcript and any switched to from it; for a Pi caller that also reads the
+first line of every transcript in its directory. A session command reads
+only the transcripts it needs. `list` reads every transcript, so it takes a few
+seconds on a large history.
 
 ## Optional: add an alias
 

@@ -285,8 +285,9 @@ def apply_command(
 ) -> tuple[str, tuple | None]:
     """Run a `:` line against the highlighted row, or the target it names.
 
-    Returns (footer message, row key to select). A changed goal or slice
-    un-collapses its project and reloads the goals so the cursor can land on it.
+    Returns (footer message, row key to select). A changed goal or slice, or a
+    moved session, un-collapses its project and reloads the goals so the cursor
+    can land on it.
     """
     kind = row[0] if row and row[0] in ("goal", "slice") else "goal"
     current = row[2] if row and row[0] in ("goal", "slice") else None
@@ -298,7 +299,9 @@ def apply_command(
     message = f" {result.message} " if result.message else ""
     node = result.node
     if isinstance(node, Session):
-        # A renamed transcript keeps its row; nothing in goals.json moved.
+        if result.action == "session move":
+            collapsed.discard(result.project)
+            _goals.attach_goals(groups)
         return message, ("session", node.id, node.cwd)
     if node is None:
         return message, None

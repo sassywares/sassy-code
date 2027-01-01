@@ -1,8 +1,9 @@
 """The command line behind `main <noun> <verb>`: run one command, print it.
 
-Goal and slice commands go through the dispatcher in `panel.commands` and read
-`goals.json` only; `list` is the one command that loads transcripts. Nothing
-here needs tmux or a running panel. A success is one line (or, with `--json`,
+Goal, slice and session commands go through the dispatcher in `panel.commands`;
+`list` is the one command that loads every transcript. tmux is asked only which
+session the calling pane holds, and no running panel is needed. A success is one
+line (or, with `--json`,
 one object) on stdout; a refusal is one line on stderr and exit status 1.
 """
 from __future__ import annotations
@@ -11,22 +12,41 @@ import contextlib
 import json
 import sys
 
-from panel import commands as _commands, core, goals as _goals, rows as _rows
+from panel import commands as _commands, core, goals as _goals
+from panel import identity as _identity, rows as _rows
 from panel import state as _state, status as _status
 from panel.core import Goal, Group, Session
 
-USAGE = "use `list`, or `goal` / `slice` with create, rename, done or reopen"
+USAGE = (
+    "use `list`, `goal` / `slice` with create, rename, done or reopen, or "
+    "`session` with move, rename, done or reopen"
+)
 
 
 def default_project(caller: str) -> str | None:
-    """The project a command acts on when no `--project` is given."""
-    return caller or None
+    """The project a command acts on when no `--project` is given.
+
+    The calling session's project, else the directory the command was typed in.
+    An unconfirmed caller counts as none.
+    """
+    try:
+        session = _identity.caller_session()
+    except _identity.UnconfirmedCaller:
+        session = None
+    return (session.cwd if session else "") or caller or None
 
 
 def _node_json(node: Goal | None) -> dict | None:
     if node is None:
         return None
     return {"id": node.id, "name": node.name, "done": node.done}
+
+
+def _session_ref_json(s: Session | None) -> dict | None:
+    if s is None:
+        return None
+    return {"id": s.id, "title": s.title, "harness": s.harness,
+            "project": s.cwd}
 
 
 def result_json(result: _commands.Result) -> dict:
@@ -37,28 +57,51 @@ def result_json(result: _commands.Result) -> dict:
         "project": result.project,
         "goal": _node_json(result.goal),
         "slice": _node_json(result.slice),
+        "session": _session_ref_json(result.session),
     }
+
+
+def _move_line(result: _commands.Result) -> str:
+    s = result.session
+    named = f'session "{s.title}" ({s.id})'
+    goal = result.goal
+    node = result.slice or goal
+    if node is None:
+        where = "loose"
+    else:
+        noun = "slice" if result.slice else "goal"
+        where = f'{noun} "{node.name}" ({node.id})'
+        if result.slice:
+            where += f' in goal "{goal.name}" ({goal.id})'
+    if result.changed:
+        return f"moved {named} to {where}"
+    place = f"in {where}" if node else where
+    return f"no change: {named} is already {place}"
 
 
 def result_line(result: _commands.Result) -> str:
     noun, verb = result.action.split()
-    node = result.node
-    named = f'{noun} "{node.name}"'
-    inside = (
-        f' in goal "{result.goal.name}" ({result.goal.id})'
-        if result.slice else ""
-    )
+    if verb == "move":
+        return _move_line(result)
+    inside = ""
+    if noun == "session":
+        name, ident = result.session.title, result.session.id
+    else:
+        name, ident = result.node.name, result.node.id
+        if result.slice:
+            inside = f' in goal "{result.goal.name}" ({result.goal.id})'
+    named = f'{noun} "{name}"'
     if not result.changed:
         state = {"done": "already done", "reopen": "already open"}.get(
             verb, "already named that"
         )
-        return f"no change: {named} ({node.id}){inside} is {state}"
+        return f"no change: {named} ({ident}){inside} is {state}"
     if verb == "rename":
-        return f'renamed {noun} to "{node.name}" ({node.id}){inside}'
+        return f'renamed {noun} to "{name}" ({ident}){inside}'
     word = {
         "create": "created", "done": "marked done", "reopen": "reopened",
     }[verb]
-    line = f"{word} {named} ({node.id}){inside}"
+    line = f"{word} {named} ({ident}){inside}"
     if verb == "create":
         line += f" in project {result.project}"
     return line
@@ -150,11 +193,12 @@ def _list(options: dict, words: list[str], caller: str) -> str:
         raise _commands.CommandError("list takes --all or --project, not both")
     project = None
     if "all" not in options:
-        project = default_project(caller)
         if "project" in options:
             project = _commands.resolve_project(
                 options["project"], caller or None
             )
+        else:
+            project = default_project(caller)
         if project is None:
             raise _commands.CommandError("no project; pass --project or --all")
     projects = [project_json(g) for g in _load_projects(project)]
@@ -185,11 +229,24 @@ def _run_command(
     if words[0] == "list":
         return _list(options, words, caller), ""
     command = _commands.command_from_words(words)
-    if command.noun not in ("goal", "slice"):
+    if command.noun not in ("goal", "slice", "session"):
         raise _commands.CommandError(f"{_commands.unknown(command)}; {USAGE}")
+    session = None
+    project = caller or None
+    if command.noun == "session":
+        # A named session needs no caller, and `done` never takes it.
+        if "session" not in options and command.verb in (
+            "move", "rename", "reopen"
+        ):
+            try:
+                session = _identity.caller_session()
+            except _identity.UnconfirmedCaller as e:
+                raise _commands.CommandError(str(e)) from e
+    elif "project" not in options:
+        project = default_project(caller)
     # `--project` is resolved by the dispatcher, against the caller.
     context = _commands.Context(
-        default_project(caller), prompt=False, base=caller or None
+        project, prompt=False, session=session, base=caller or None
     )
     result = _commands.execute(command, options, context)
     if not result.ok:

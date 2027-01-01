@@ -25,6 +25,15 @@ def records(project: str = HERE) -> dict:
 
 
 class CliCase(GoalStoreCase):
+    def setUp(self):
+        super().setUp()
+        # No calling session: the real pane and transcripts stay out of reach.
+        patcher = mock.patch.dict(os.environ)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for name in ("TMUX_PANE", "SASSY_CODE_SESSION"):
+            os.environ.pop(name, None)
+
     def run_cli(self, *argv: str, cwd: str = HERE) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -120,6 +129,7 @@ class GoalCommandTests(CliCase):
             "ok": True, "action": "goal create", "changed": True,
             "project": HERE,
             "goal": {"id": gid, "name": "G", "done": False}, "slice": None,
+            "session": None,
         })
         data = json.loads(
             self.ok("slice", "create", "--goal", "G", "S", "--json")
@@ -161,7 +171,9 @@ class GoalCommandTests(CliCase):
             ((), "no command"),
             (("goal",), "unknown command: goal"),
             (("goal", "delete", "--goal", "G"), "unknown command: goal delete"),
-            (("session", "rename", "x"), "unknown command: session rename"),
+            (("session", "delete"), "unknown command: session delete"),
+            (("session", "rename", "x"), "pass --session ID"),
+            (("goal", "done", "--session", "x"), "takes no --session"),
             (("goal", "create"), "goal needs a name"),
             (("goal", "create", "g"), "already exists"),
             (("goal", "done"), "goal done needs --goal"),

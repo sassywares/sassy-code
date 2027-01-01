@@ -427,20 +427,39 @@ def session_done(s: Session, records: dict[str, dict]) -> bool:
     )
 
 
+def _write_done(records: dict, session_id: str, done: bool) -> None:
+    """Write or clear one session's done record."""
+    if done:
+        records[session_id] = {"done": True, "done_at": time.time()}
+    else:
+        records.pop(session_id, None)
+
+
 def toggle_session_done(s: Session) -> bool:
     """Flip a session's done mark; returns the new effective value (D8)."""
     def apply(data: dict) -> bool:
         records = data["sessions"]
-        if _session_revived(s, records.get(s.id)):
-            records[s.id] = {"done": True, "done_at": time.time()}
-            return True
-        if session_done(s, records):
-            records.pop(s.id, None)
-            return False
-        records[s.id] = {"done": True, "done_at": time.time()}
-        return True
+        done = not session_done(s, records)  # a revived mark counts as open
+        _write_done(records, s.id, done)
+        return done
 
     return mutate_sessions(apply)
+
+
+def set_session_done(s: Session, done: bool) -> bool:
+    """Set a session's done mark; returns whether anything was written.
+
+    The check and the write share one store lock. A mark older than the
+    session's last activity already counts as not done (`session_done`).
+    """
+    def apply(data: dict):
+        records = data["sessions"]
+        if session_done(s, records) == done:
+            return NO_WRITE
+        _write_done(records, s.id, done)
+        return True
+
+    return mutate_sessions(apply) is not NO_WRITE
 
 
 def read_trash_file() -> dict:

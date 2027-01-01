@@ -1,19 +1,21 @@
 """The command grammar and its one dispatcher, shared by the `:` prompt and the CLI.
 
 `<noun> <verb> [name words]`, with options anywhere among the words. `--goal`
-and `--slice` name a target by name or id (an id match wins), `--project` picks
-a project, `--` ends the options, and the other words are a new name. The prompt
-and the CLI share `split_argv`; they differ in how a line becomes an argv
-(`split_line`), in the output modes, and in the default target: the prompt has a
-highlighted row, the CLI has none.
+and `--slice` name a target by name or id (an id match wins), `--session` a
+session by id or unique prefix, `--project` picks a project, `--` ends the
+options, and the other words are a new name. The prompt and the CLI share
+`split_argv`; they differ in how a line becomes an argv (`split_line`), in the
+output modes, and in the default target: the prompt has a highlighted row, the
+CLI has only the calling session, and only for session commands.
 """
 from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from panel import goals as _goals, parsers as _parsers, state as _state
+from panel import core, goals as _goals, identity as _identity
+from panel import parsers as _parsers, state as _state, status as _status
 from panel.core import Goal, Group, Session
 
 # Option name -> whether it takes a value.
@@ -21,6 +23,8 @@ OPTIONS = {
     "--goal": True,
     "--slice": True,
     "--project": True,
+    "--session": True,
+    "--loose": False,
     "--json": False,
     "--all": False,
 }
@@ -42,8 +46,10 @@ class Command:
 class Context:
     """Where a command runs: its default project and, in the prompt, the row.
 
-    *prompt* only picks the wording of a missing-target refusal. A relative
-    `--project` resolves against *base*, else against *project*.
+    *session* is the default target of a session command: the highlighted row
+    in the prompt, the calling session in the CLI. *prompt* says which of the
+    two it is. A relative `--project` resolves against *base*, else against
+    *project*.
     """
 
     project: str | None = None
@@ -266,11 +272,15 @@ _ACTIONS = {
     ("slice", "rename"): {"project", "goal", "slice"},
     ("slice", "done"): {"project", "goal", "slice"},
     ("slice", "reopen"): {"project", "goal", "slice"},
-    ("session", "rename"): set(),
+    ("session", "rename"): {"project", "session"},
+    ("session", "move"): {"project", "session", "goal", "slice", "loose"},
+    ("session", "done"): {"project", "session"},
+    ("session", "reopen"): {"project", "session"},
 }
 
 _PURPOSE = {
     "rename": "to rename it",
+    "move": "to move it",
     "done": "to mark it done",
     "reopen": "to reopen it",
 }
@@ -355,6 +365,139 @@ def _created(action: str, project: str, written: _goals.Written) -> Result:
     )
 
 
+# Ids named in an ambiguous-prefix refusal before the rest are only counted.
+_LISTED_IDS = 10
+
+
+def _named_session(ref: str) -> Session:
+    """The one session whose id is, or starts with, *ref*."""
+    matches = _identity.session_matches(ref)
+    if len(matches) > 1:
+        ids = sorted(matches)
+        more = len(ids) - _LISTED_IDS
+        listed = ", ".join(ids[:_LISTED_IDS])
+        if more > 0:
+            listed += f" and {more} more"
+        raise CommandError(f"several sessions start with '{ref}': {listed}")
+    session = _identity.read_match(next(iter(matches.values()), []))
+    if session is None or not session.id.startswith(ref):
+        raise CommandError(f"no session with id '{ref}'")
+    return session
+
+
+def _session_target(verb: str, options: dict, context: Context) -> Session:
+    """The session to change: named, else the context's default."""
+    if "session" in options:
+        return _named_session(options["session"])
+    if verb == "done" and not context.prompt:
+        raise CommandError(
+            "session done needs --session: a session that marks itself done "
+            "reopens on its next output"
+        )
+    session = context.session
+    if session is None:
+        raise CommandError(
+            f"highlight a session {_PURPOSE[verb]}" if context.prompt
+            else "cannot tell which session this is; pass --session ID"
+        )
+    # A highlighted row can be a refresh behind its transcript.
+    return _status.read_session(session.path, session.harness) or session
+
+
+def _move(options: dict, session: Session) -> Result:
+    if "loose" in options:
+        if "goal" in options or "slice" in options:
+            raise CommandError("session move takes --goal or --loose, not both")
+        top = node = None
+    elif "goal" in options or "slice" in options:
+        index = load_index()
+        if "slice" in options:
+            cwd, node = find_slice(
+                index, session.cwd, options["slice"], False,
+                options.get("goal"),
+            )
+        else:
+            cwd, node = find_goal(index, session.cwd, options["goal"], False)
+        if cwd != session.cwd:
+            raise CommandError(
+                f"'{node.name}' is in project {cwd}; a move stays inside the "
+                f"session's project {session.cwd}"
+            )
+        top = next(
+            (g for g in index.get(cwd, []) if g.id == node.parent), node
+        )
+    else:
+        raise CommandError("session move needs --goal G or --loose")
+    changed = _goals.move_session(
+        session.cwd, session.id, node.id if node else None
+    )
+    goal = inside = None
+    if node is not None:
+        # Filing a session reopens the target, and only the target.
+        moved = replace(node, done=False) if changed else node
+        goal, inside = (moved, None) if top is node else (top, moved)
+    where = f"'{node.name}'" if node else "loose"
+    if changed:
+        message = f"moved '{session.title}' to {where}"
+    else:
+        place = f"in {where}" if node else where
+        message = f"no change: '{session.title}' is already {place}"
+    return Result(
+        message, True, "session move", changed, session.cwd, goal, inside,
+        session,
+    )
+
+
+def _mark_message(verb: str, label: str, changed: bool) -> str:
+    """The message for a `done` or `reopen`."""
+    word, state = (
+        ("done", "done") if verb == "done" else ("reopened", "open")
+    )
+    if changed:
+        return f"{word}: '{label}'"
+    return f"no change: '{label}' is already {state}"
+
+
+def _run_session(command: Command, options: dict, context: Context) -> Result:
+    verb, name = command.verb, command.rest
+    action = f"session {verb}"
+    if name and verb != "rename":
+        raise CommandError(f"unexpected words: {name}; name it with --session")
+    session = _session_target(verb, options, context)
+    if "project" in options:
+        project = resolve_project(
+            options["project"], context.base or context.project
+        )
+        if project not in (session.cwd, os.path.realpath(session.cwd)):
+            raise CommandError(
+                f"session {session.id} is in project {session.cwd}, "
+                f"not {project}"
+            )
+    if verb == "move":
+        return _move(options, session)
+    if verb == "rename":
+        title = core.clean_name(name, "a session title", _parsers.TitleError)
+        changed = title != session.name
+        if changed:
+            _parsers.write_title(session.path, session.harness, title)
+            session = replace(session, name=title)
+        message = (
+            f"renamed session to '{title}'" if changed
+            else f"no change: session is already named '{title}'"
+        )
+    else:
+        try:
+            changed = _state.set_session_done(session, verb == "done")
+        except (_state.SessionError, OSError) as e:
+            raise CommandError(
+                _state._store_error_message(_state._SESSIONS_STORE, e)
+            ) from e
+        message = _mark_message(verb, session.title, changed)
+    return Result(
+        message, True, action, changed, session.cwd, session=session
+    )
+
+
 def _run(command: Command, options: dict, context: Context) -> Result:
     noun, verb, name = command.noun, command.verb, command.rest
     action = f"{noun} {verb}"
@@ -366,14 +509,7 @@ def _run(command: Command, options: dict, context: Context) -> Result:
         raise CommandError(f"{action} takes no --{extra[0]}")
 
     if noun == "session":
-        session = context.session
-        if session is None:
-            raise CommandError("highlight a session to rename it")
-        title = _parsers.write_title(session.path, session.harness, name)
-        return Result(
-            f"renamed session to '{title}'", True, action, True,
-            session.cwd, session=session,
-        )
+        return _run_session(command, options, context)
 
     project = context.project
     if "project" in options:
@@ -395,14 +531,7 @@ def _run(command: Command, options: dict, context: Context) -> Result:
         )
     else:
         written = _goals.set_goal_done(cwd, node_id, verb == "done")
-        word, state = (
-            ("done", "done") if verb == "done" else ("reopened", "open")
-        )
-        label = written.node.name
-        message = (
-            f"{word}: '{label}'" if written.changed
-            else f"no change: '{label}' is already {state}"
-        )
+        message = _mark_message(verb, written.node.name, written.changed)
     return Result(
         message, True, action, written.changed, cwd, written.goal,
         written.slice,
@@ -432,9 +561,6 @@ def execute_line(text: str, context: Context) -> Result:
     command = parse_command(text)
     if command is None:
         return Result("", ok=False)
-    # A session title is taken verbatim; every other line has options.
-    if command.noun == "session":
-        return execute(command, {}, context)
     try:
         options, words = split_argv(split_line(text.strip().lstrip(":")))
         for name in ("json", "all"):

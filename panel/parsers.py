@@ -195,7 +195,7 @@ def parse_pi_session(path: str) -> Session | None:
         cwd=header.get("cwd", ""),
         created=iso_to_epoch(header.get("timestamp", "")),
         last_ts=iso_to_epoch(header.get("timestamp", "")),
-        parent_path=header.get("parentSession", "") or "",
+        parent_path=header.get(HARNESS["pi"]["parent"], "") or "",
         harness="pi",
     )
 

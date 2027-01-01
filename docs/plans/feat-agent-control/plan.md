@@ -68,7 +68,7 @@ Give any Pi or Claude Code session opened through the panel the ability to manag
 |-------|------|--------|
 | P1 | One grammar in the `:` prompt | In progress |
 | P2 | The `sassy-code` CLI for goals, slices and listing | In progress |
-| P3 | Session commands and caller resolution | Pending |
+| P3 | Session commands and caller resolution | In progress |
 | P4 | The agent control skill | Pending |
 | P5 | Launch injection | Pending |
 | P6 | Experiments and fallbacks | Pending |

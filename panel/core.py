@@ -42,17 +42,25 @@ BG_SESSION = "sassy-code-bg"
 DEFAULT_HARNESS = "pi"
 # Small, quiet marks that say which harness owns a session. `title` is the
 # native line a rename appends and the field the parser reads back, so the
-# writer never branches on the harness.
+# writer never branches on the harness. `file_id` captures the session id in a
+# transcript's file name; `parent` is the header field an in-process switch
+# records the previous file in, for a harness that has one. `registry` is the
+# (store constant, sibling directory) where a harness keeps `<pid>.json` naming
+# the session each running process holds.
 HARNESS = {
     "pi": {
         "label": "Pi",
         "glyph": "π",
         "title": {"type": "session_info", "field": "name"},
+        "file_id": r"^(?:\d{4}-\d\d-\d\dT[\d-]+Z_)?(.+)\.jsonl$",
+        "parent": "parentSession",
     },
     "claude": {
         "label": "Claude Code",
         "glyph": "✳",
         "title": {"type": "custom-title", "field": "customTitle"},
+        "file_id": r"^(.+)\.jsonl$",
+        "registry": ("CLAUDE_SESSIONS_DIR", "sessions"),
     },
 }
 HARNESS_KEYS = tuple(HARNESS)
