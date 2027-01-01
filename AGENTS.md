@@ -31,7 +31,7 @@ Requires `tmux`, `python3`, bash and at least one of `pi` / `claude` (see
 [README § Requirements](README.md#requirements)); `main` self-locates.
 
 ```bash
-./main                                      # or the `sassy-code` shell alias
+./main                                      # or the installed `sassy-code` command
 python3 -m panel --list                     # plain-text dump, no TUI
 ```
 

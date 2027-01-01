@@ -28,6 +28,12 @@ SESSION_NAME = "sassy-code"  # the dedicated session the launcher owns
 PANEL_ARGV = (sys.executable, "-m", "panel")
 PANEL_ROOT = str(ROOT)
 PANEL_PYTHONPATH = f"PYTHONPATH={PANEL_ROOT}"
+# The panel reads the machine-wide process table, so a literal id shared with a
+# concurrent test run reads as "running outside sassy-code". The trailing "-x"
+# keeps one run's id from being a prefix of another's.
+SLOW, NEXT, SUCCESSOR = (
+    f"{name}-{os.getpid()}-x" for name in ("slow-reap", "next", "successor")
+)
 
 
 class BackgroundLifecycleTests(unittest.TestCase):
@@ -57,8 +63,9 @@ class BackgroundLifecycleTests(unittest.TestCase):
             "  esac\n"
             "done\n"
             "trap 'exit 0' TERM INT HUP\n"
-            "if [[ $sid == slow-reap ]]; then\n"
-            "  trap 'while [[ -f $HOME/hold && $SECONDS -lt 15 ]]; do sleep .05; done; exit 0' HUP\n"
+            "if [[ $sid == slow-reap-* ]]; then\n"
+            "  trap 'while [[ -f $HOME/hold && $SECONDS -lt 120 ]]; do sleep .05; done; exit 0' HUP\n"
+            "  : > \"$HOME/armed\"\n"
             "fi\n"
             "while :; do sleep 1; done\n"
         )
@@ -357,26 +364,34 @@ class BackgroundLifecycleTests(unittest.TestCase):
         """Keep the old agent alive after its pane disappears, until released."""
         self.tmux("rename-session", "-t", "vis", SESSION_NAME)
         self.addCleanup(self.attach_client().stdin.close)
-        self.write_session("slow-reap", "stop")
-        self.write_session("next")
+        self.write_session(SLOW, "stop")
+        self.write_session(NEXT)
         (self.tmp / "hold").touch()
-        hidden, pid = self.hide("slow-reap", "next")
+        hidden, pid = self.hide(SLOW, NEXT)
+        # ps shows the agent before bash has set its HUP trap; reaping it in
+        # that gap kills it at once instead of holding it.
+        self.assertTrue(self.wait_until((self.tmp / "armed").exists))
         if successor:
             self.write_session(
-                successor, "stop", parent=self.sessions / "project" / "slow-reap.jsonl",
+                successor, "stop", parent=self.sessions / "project" / f"{SLOW}.jsonl",
                 offset=1,
             )
         self.tmux("select-pane", "-t", self.panel_id)
+        # Hold the clock behind the 10s reopen deadline: a loaded machine can
+        # take longer than that between Enter and the retry under test.
+        patcher = mock.patch.object(panel.main, "time", wraps=time)
+        patcher.start().monotonic.return_value = time.monotonic()
+        self.addCleanup(patcher.stop)
         app = panel.main.App(None, self.original_viewer)
         app.pane = self.panel_id
-        app.presented = "next"
+        app.presented = NEXT
         app.reap_state[hidden] = 0.0
         app.refresh()
         self.assertIsNone(self.pane_by_id(hidden))
-        self.assertIn(pid, panel.running_session_processes()["slow-reap"])
+        self.assertIn(pid, panel.running_session_processes()[SLOW])
         group = app.groups[0]
         sessions = panel.session_index(app.groups)
-        app.rows = [("session", group, sessions[s]) for s in (successor or "slow-reap", "next")]
+        app.rows = [("session", group, sessions[s]) for s in (successor or SLOW, NEXT)]
         return app, pid
 
     def start_pending_reopen(self, successor=None):
@@ -388,7 +403,7 @@ class BackgroundLifecycleTests(unittest.TestCase):
     def release_reaped_agent(self, pid):
         (self.tmp / "hold").unlink()
         self.assertTrue(self.wait_until(
-            lambda: pid not in panel.running_session_processes().get("slow-reap", set())
+            lambda: pid not in panel.running_session_processes().get(SLOW, set())
         ))
 
     def test_one_enter_reopens_after_reaped_agent_exits(self):
@@ -401,10 +416,10 @@ class BackgroundLifecycleTests(unittest.TestCase):
             app.refresh()
         app.refresh()
         self.assertIn("Waiting", app.message)
-        self.assertEqual(panel.running_session_processes()["slow-reap"], {pid})
+        self.assertEqual(panel.running_session_processes()[SLOW], {pid})
         self.assertEqual(self.visible_viewer(), viewer)
-        self.assertEqual(panel.state._read_state(), "next")
-        self.assertTrue(panel.attention_active("slow-reap"))
+        self.assertEqual(panel.state._read_state(), NEXT)
+        self.assertTrue(panel.attention_active(SLOW))
         self.assertIn("outside", panel.busy_reason(
             app.rows[0][2], self.panes(), panel.process_table()
         ))
@@ -412,22 +427,22 @@ class BackgroundLifecycleTests(unittest.TestCase):
         with mock.patch.object(panel.procs, "process_table", return_value=[]):
             app.refresh()
             self.assertEqual(self.visible_viewer(), viewer)
-            self.assertNotIn("slow-reap", panel.pane_map(self.panes()))
+            self.assertNotIn(SLOW, panel.pane_map(self.panes()))
         app.refresh()
-        self.assertEqual(app.presented, "slow-reap")
-        self.assertEqual(panel.state._read_state(), "slow-reap")
-        self.assertFalse(panel.attention_active("slow-reap"))
-        self.assertEqual(self.pane_by_id(self.visible_viewer()).tag, "slow-reap")
-        self.assertEqual(len(panel.running_session_processes()["slow-reap"]), 1)
+        self.assertEqual(app.presented, SLOW)
+        self.assertEqual(panel.state._read_state(), SLOW)
+        self.assertFalse(panel.attention_active(SLOW))
+        self.assertEqual(self.pane_by_id(self.visible_viewer()).tag, SLOW)
+        self.assertEqual(len(panel.running_session_processes()[SLOW]), 1)
         self.assertFalse(app.message)
         self.assertIsNone(app.pending)
 
     def test_reaped_handoff_waits_for_pid_despite_changed_parent_command(self):
-        app, pid = self.start_pending_reopen("successor")
+        app, pid = self.start_pending_reopen(SUCCESSOR)
         viewer = self.visible_viewer()
-        self.assertEqual(panel.running_session_processes()["slow-reap"], {pid})
+        self.assertEqual(panel.running_session_processes()[SLOW], {pid})
         changed = [
-            replace(p, command="pi --session slow-reap --exiting") if p.pid == pid else p
+            replace(p, command=f"pi --session {SLOW} --exiting") if p.pid == pid else p
             for p in panel.process_table()
         ]
         with mock.patch.object(
@@ -446,18 +461,18 @@ class BackgroundLifecycleTests(unittest.TestCase):
             app.refresh()
             spawn.assert_called_once()
         self.assertIsNone(app.pending)
-        self.assertEqual(app.presented, "successor")
-        self.assertEqual(self.pane_by_id(self.visible_viewer()).tag, "successor")
-        self.assertEqual(len(panel.running_session_processes()["successor"]), 1)
+        self.assertEqual(app.presented, SUCCESSOR)
+        self.assertEqual(self.pane_by_id(self.visible_viewer()).tag, SUCCESSOR)
+        self.assertEqual(len(panel.running_session_processes()[SUCCESSOR]), 1)
 
     def test_external_copy_during_reap_refuses_and_cancels_retry(self):
         app, pid = self.start_pending_reopen()
         other = subprocess.Popen(
-            [str(self.fake_pi), "--session-id", "slow-reap"], start_new_session=True
+            [str(self.fake_pi), "--session-id", SLOW], start_new_session=True
         )
         self.procs.append(other)
         self.assertTrue(self.wait_until(
-            lambda: panel.running_session_processes().get("slow-reap") == {other.pid, pid}
+            lambda: panel.running_session_processes().get(SLOW) == {other.pid, pid}
         ))
         app.refresh()
         self.assertIn("running outside", app.message)
@@ -466,8 +481,8 @@ class BackgroundLifecycleTests(unittest.TestCase):
         other.terminate()
         other.wait(timeout=3)
         app.refresh()
-        self.assertEqual(app.presented, "next")
-        self.assertNotIn("slow-reap", panel.pane_map(self.panes()))
+        self.assertEqual(app.presented, NEXT)
+        self.assertNotIn(SLOW, panel.pane_map(self.panes()))
 
     def test_leaving_row_cancels_reopen(self):
         app, pid = self.start_pending_reopen()
@@ -475,16 +490,16 @@ class BackgroundLifecycleTests(unittest.TestCase):
         app.dispatch_key(ord("k"), {})
         self.release_reaped_agent(pid)
         app.refresh()
-        self.assertEqual(app.presented, "next")
-        self.assertNotIn("slow-reap", panel.pane_map(self.panes()))
+        self.assertEqual(app.presented, NEXT)
+        self.assertNotIn(SLOW, panel.pane_map(self.panes()))
 
     def test_returning_to_viewer_cancels_reopen(self):
         app, pid = self.start_pending_reopen()
         self.tmux("select-pane", "-t", self.visible_viewer())
         self.release_reaped_agent(pid)
         app.refresh()
-        self.assertEqual(app.presented, "next")
-        self.assertNotIn("slow-reap", panel.pane_map(self.panes()))
+        self.assertEqual(app.presented, NEXT)
+        self.assertNotIn(SLOW, panel.pane_map(self.panes()))
 
     def test_losing_focus_during_retry_layout_cancels_reopen(self):
         app, pid = self.start_pending_reopen()
@@ -501,9 +516,9 @@ class BackgroundLifecycleTests(unittest.TestCase):
         ), mock.patch.object(panel.panes, "visible_layout", side_effect=resolve):
             app.refresh()
         self.assertIsNone(app.pending)
-        self.assertEqual(app.presented, "next")
+        self.assertEqual(app.presented, NEXT)
         self.assertEqual(self.visible_viewer(), viewer)
-        self.assertNotIn("slow-reap", panel.pane_map(self.panes()))
+        self.assertNotIn(SLOW, panel.pane_map(self.panes()))
 
     def test_changed_viewer_tag_in_retry_layout_cancels_reopen(self):
         app, pid = self.start_pending_reopen()
@@ -517,9 +532,9 @@ class BackgroundLifecycleTests(unittest.TestCase):
         ):
             app.refresh()
         self.assertIsNone(app.pending)
-        self.assertEqual(app.presented, "next")
+        self.assertEqual(app.presented, NEXT)
         self.assertEqual(self.visible_viewer(), viewer)
-        self.assertNotIn("slow-reap", panel.pane_map(self.panes()))
+        self.assertNotIn(SLOW, panel.pane_map(self.panes()))
 
     def test_timed_out_reopen_never_takes_focus_later(self):
         app, pid = self.start_pending_reopen()
@@ -529,8 +544,8 @@ class BackgroundLifecycleTests(unittest.TestCase):
         self.assertNotIn("Waiting", app.message)
         self.release_reaped_agent(pid)
         app.refresh()
-        self.assertEqual(app.presented, "next")
-        self.assertNotIn("slow-reap", panel.pane_map(self.panes()))
+        self.assertEqual(app.presented, NEXT)
+        self.assertNotIn(SLOW, panel.pane_map(self.panes()))
 
     def test_working_hidden_session_survives_until_completion(self):
         self.write_session("aaa", "toolUse")
@@ -1045,7 +1060,7 @@ class BackgroundLifecycleTests(unittest.TestCase):
             self.wait_until(lambda: goals_file.exists()), screen()
         )
         ids = self.wait_until(self.goal_session_ids)
-        self.assertEqual(len(ids), 1)
+        self.assertEqual(len(ids), 1, screen())
         record = json.loads(goals_file.read_text())[
             "projects"][str(self.tmp)][0]
         self.assertEqual(record["name"], "Box goal")
