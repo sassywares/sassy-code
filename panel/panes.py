@@ -282,6 +282,43 @@ def find_managed_pane(
     return None
 
 
+def external_writer_pids(
+    target: Session, groups: list[Group], panes: list[PaneInfo], procs: list[Proc],
+) -> set[int]:
+    """Outside writers that block presentation, including those still exiting."""
+    managed = managed_process_pids(panes, procs)
+    writers = set()
+    for p in procs:
+        if p.pid in managed:
+            continue
+        sid = _procs.presentation_session_id(p.command, target.harness)
+        if not sid or not target.id.startswith(sid):
+            continue
+        if sid == target.id:
+            writers.add(p.pid)
+        elif target.harness == "pi" and not any(
+            s.harness == "pi" and s.id != target.id and s.id.startswith(sid)
+            for group in groups for s in group.sessions
+        ):
+            writers.add(p.pid)
+    return writers
+
+
+def external_session_pids(
+    session_id: str,
+    panes: list[PaneInfo],
+    procs: list[Proc],
+    running: dict[str, set[int]] | None = None,
+) -> set[int]:
+    """Matching agents outside managed panes, including any still exiting."""
+    running = _procs.running_session_processes(procs) if running is None else running
+    managed = managed_process_pids(panes, procs)
+    return {
+        pid for sid, pids in running.items() if session_id.startswith(sid)
+        for pid in pids if pid not in managed
+    }
+
+
 def external_session_running(
     session_id: str,
     panes: list[PaneInfo],
@@ -289,13 +326,21 @@ def external_session_running(
     running: dict[str, set[int]] | None = None,
 ) -> bool:
     """A session is external if its agent process lives outside managed panes."""
-    running = _procs.running_session_processes(procs) if running is None else running
-    managed = managed_process_pids(panes, procs)
-    for sid, pids in running.items():
-        if sid == session_id or session_id.startswith(sid):
-            if any(pid not in managed for pid in pids):
-                return True
-    return False
+    return bool(external_session_pids(session_id, panes, procs, running))
+
+
+# kill-pane removes the pane before its agents necessarily finish exiting.
+# Keep their actual identities separate from the managed tree and delete checks.
+_STOPPING: dict[int, str] = {}
+
+
+def stopping_agents(procs: list[Proc]) -> dict[int, str]:
+    """Reaped agent PIDs and their session tags; unknown is not an exit."""
+    if _STOPPING and procs:
+        live = {p.pid for p in procs}
+        for pid in _STOPPING.keys() - live:
+            del _STOPPING[pid]
+    return _STOPPING
 
 
 def adopt_running_panes(
@@ -372,6 +417,7 @@ def reap_hidden(
     reap_state: dict[str, float],
 ) -> None:
     """Remove hidden panes with no agent left, or finished with their turn."""
+    stopping_agents(procs)
     sessions = session_index(groups)
     now = time.time()
     hidden_ids = set()
@@ -382,7 +428,8 @@ def reap_hidden(
         s = find_session(sessions, pane.tag)
         if not pane_is_live(pane, procs):
             # The agent already exited: remove the leftover shell/window too.
-            _tmux.kill_pane(pane.id)
+            if procs:
+                _tmux.kill_pane(pane.id)
             reap_state.pop(pane.id, None)
             continue
         if s is None or not s.is_complete():
@@ -398,8 +445,11 @@ def reap_hidden(
         first_seen = reap_state.get(pane.id)
         if first_seen is None:
             reap_state[pane.id] = now
-        elif now - first_seen >= core.REAP_GRACE:
-            _tmux.kill_pane(pane.id)
+        elif procs and now - first_seen >= core.REAP_GRACE:
+            if _tmux.kill_pane(pane.id):
+                for p in pane_processes(pane, procs):
+                    if _procs.command_harness(p.command):
+                        _STOPPING[p.pid] = s.id
             reap_state.pop(pane.id, None)
     for pane_id in list(reap_state):
         if pane_id not in hidden_ids:

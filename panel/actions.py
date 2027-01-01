@@ -10,7 +10,7 @@ from __future__ import annotations
 import curses
 import unicodedata
 import uuid
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from panel import core, goals as _goals, panes as _panes, procs as _procs
 from panel import parsers as _parsers, rows as _rows
@@ -116,13 +116,22 @@ def _present_pane(
     return None
 
 
+@dataclass(frozen=True)
+class PendingPresentation:
+    """Retry only while the same row and viewer session are still current."""
+    session_id: str
+    cwd: str
+    viewer_tag: str
+
+
 def present_session(
     s: Session,
     groups: list[Group] | None = None,
     preferred: str = "",
     reap_state: dict[str, float] | None = None,
-) -> str | None:
-    """Show a session in the viewer, keeping the displaced process alive."""
+    retry: PendingPresentation | None = None,
+) -> str | PendingPresentation | None:
+    """Show or defer a session; an empty warning silently cancels a stale retry."""
     groups = _status.load_groups() if groups is None else groups
     reap_state = {} if reap_state is None else reap_state
     procs = _procs.process_table()
@@ -133,6 +142,11 @@ def present_session(
         return "No session viewer pane found"
 
     panes_by_id = {p.id: p for p in panes}
+    if retry and (
+        panes_by_id[viewer].tag != retry.viewer_tag or not _tmux.panel_is_active(panel_id)
+    ):
+        return ""
+
     # A session can have more than one tagged pane if a duplicate was spawned by
     # an older panel. Prefer the pane already showing it so Enter only focuses
     # the live session instead of swapping a duplicate into the viewer.
@@ -168,14 +182,17 @@ def present_session(
         core.clear_attention(s.id)
         return None
 
-    if not target_id and _panes.external_session_running(
-        s.id, panes, procs, _procs.running_session_processes(procs)
-    ):
-        return f"{s.title[:36]} is already running outside sassy-code"
-
     if target_id:
         warning = _present_pane(target_id, viewer, reap_state)
     else:
+        stopping = _panes.stopping_agents(procs)
+        outside = _panes.external_writer_pids(s, groups, panes, procs)
+        if not outside.issubset(stopping):
+            return f"{s.title[:36]} is already running outside sassy-code"
+        # A handoff can leave argv naming the parent, not the reaped tag.
+        if not procs or outside or s.id in stopping.values():
+            return PendingPresentation(s.id, s.cwd, panes_by_id[viewer].tag)
+
         new_pane = _panes.spawn_session_pane(s)
         if not new_pane:
             return "Could not start the session in the background"

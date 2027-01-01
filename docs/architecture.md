@@ -39,6 +39,15 @@ empty process snapshot is *unknown*, not dead, and falls back to the tag-only
 answer — one failed `ps` must not flip every live session to idle or reap
 hidden panes.
 
+Pane liveness and external-session checks share `procs.command_harness()`.
+It checks the executable after an optional `env` prefix, or the script run by
+a shell, Node, Bun or Deno. It skips known interpreter options and their
+operands, not shell `-c` or JavaScript eval text. The Claude Code npm package
+hint applies only to the JavaScript entry point. `ps` can lose argument
+boundaries, so path recovery is best effort: the Pi profile shim repeats its
+state directory, and a split directory can continue in executable or script
+position, but `bin/pi` after `/bin/echo` is a separate argument.
+
 An in-process switch (`/handoff`, `/fork`, `/clone`) replaces the Pi session
 inside the same process, so the tag and command line keep naming the old
 session. The panel follows the successor in the new file's `parentSession`
@@ -54,7 +63,17 @@ pane (the one in the viewer wins when there are several), or starts
 `sassy-code-bg`, then swaps it into the viewer with `swap-pane -dZ`. The
 displaced process keeps its scrollback, cwd and in-flight turn; nothing is
 respawned or killed to switch, and a session already running outside managed
-panes is refused rather than duplicated.
+panes is refused rather than duplicated. For this refusal only,
+`external_writer_pids()` checks the target harness and its own session options
+before `--`. `presentation_session_id()` trusts a non-persistence flag only
+before possible prompt text. `-p` itself does not end options. Since `ps`
+flattens arguments, `pi -p summarize --session abc-123` could be a prompt or
+a real selector; the guard keeps the match rather than risk a second writer.
+An exact ID wins over longer Pi IDs sharing its prefix. Without an exact ID,
+a Pi prefix must be unique in the current list. If a later session makes it
+ambiguous, the snapshot cannot recover the original choice, so neither row
+is protected by that prefix. Status, reaping and deletion keep their existing
+process checks.
 
 Harness selection and each new (`--session-id`) or resumed (`--session`) Pi
 process share `panes._pi_shim()`. It checks `~/.sassywares/pi-profiles/bin/pi`
@@ -77,15 +96,15 @@ reached as `panel.main.<name>`.
 |---|---|---|
 | `__init__.py` | 40 | Facade: wildcard re-exports of every non-app module, plus a few leading-underscore names tests read. Reads only. |
 | `__main__.py` | 3 | `from panel.main import main; raise SystemExit(main())`. |
-| `main.py` | 736 | `App` (`setup`, `run`, `dispatch_key`, `refresh`, `draw`, `teardown`, `set_tier`), `main_curses`/`_main_curses` (the curses wrapper seam and event loop), `list_lines`, `main()` and its argparse. |
+| `main.py` | 773 | `App` (`setup`, `run`, `dispatch_key`, `refresh`, `draw`, `teardown`, `set_tier`), `main_curses`/`_main_curses` (the curses wrapper seam and event loop), `list_lines`, `main()` and its argparse. |
 | `core.py` | 349 | Constants (stores, state filenames, limits, columns, `STATUS`, `HARNESS`, mouse masks, `MOVE_*`, `REAP_GRACE`, `LEGACY_STATE_FILE`), the five dataclasses, time/text/width helpers, `rel_time`, `_infer_status`, and in-memory attention (`mark_attention`, `clear_attention`, `attention_active`). |
 | `keymap.py` | 221 | The one binding table (`Row(scope, keys, action, footer, menu, also, listed)`, `ROWS`), `scope_for_row`, `footer_for_scope`, `footer_items`, `menu_rows`, `listed_rows`. `also` holds a hidden alias and a `menu=False`/`listed=False` row stays wired. |
 | `parsers.py` | 488 | Claude transcript helpers and task-run tracking, `parse_pi_session`, `parse_claude_session`, `parse_session`, and `write_title` (the native title append a rename writes). |
-| `procs.py` | 283 | `process_table`, `descendants`, command detection, `running_session_processes`, `is_server_command`, `working_claude_sessions` (Claude's live registry). |
+| `procs.py` | 337 | `process_table`, `descendants`, command detection, `running_session_processes`, `is_server_command`, `working_claude_sessions` (Claude's live registry). |
 | `state.py` | 505 | `STATE_DIR`, the legacy state-file migration, read/write `current`, and the JSON stores (`goals.json`, `sessions.json`, `trash/index.json`) with validation, atomic writes, mtime+size caches, corrupt-file guards and done marks. |
 | `goals.py` | 698 | Goal records and loading, `parentSession` inheritance, create/rename/done/delete/move/filing, tree queries and rollup, hints, `new_session_plan`, `new_box_goal_action`, `new_box_sections`, `should_open_new_box`, and delete/restore snapshots of goal membership. |
-| `tmuxctl.py` | 230 | Pure tmux plumbing: `tmux()`, pane queries, `layout_panes`, `managed_panes`, `viewer_pane_id`, `panel_pane_for`, tags, swap, focus, `send_reload`, `_spawn_bg_window`. No policy, no liveness decision. |
-| `panes.py` | 412 | Harness data and spawn helpers, session index/switch, liveness (`pane_has_agent`, `pane_is_live`, `pane_switch_target`), adoption, `visible_layout`, `refresh_hidden`, `reap_hidden`, `reload_managed_panes`. |
+| `tmuxctl.py` | 239 | Pure tmux plumbing: `tmux()`, pane queries, `layout_panes`, `managed_panes`, `viewer_pane_id`, `panel_pane_for`, tags, swap, focus, `send_reload`, `_spawn_bg_window`. No policy, no liveness decision. |
+| `panes.py` | 440 | Harness data and spawn helpers, session index/switch, liveness (`pane_has_agent`, `pane_is_live`, `pane_switch_target`), adoption, `visible_layout`, `refresh_hidden`, `reap_hidden`, `reload_managed_panes`. |
 | `status.py` | 188 | `pending_turn`, `session_status`, `session_files`/`read_session` with the parse cache, `load_groups`. |
 | `trash.py` | 729 | The delete preflight (`busy_reason`), the `SIGTERM`-only stop, trash load/prune/purge, `delete_session`, the `delete_subtree` cascade transaction, `restore_entry`, pane cleanup and the picker filter. |
 | `rows.py` | 496 | Recency, `canonical_group_names`, the tier map and limits, `GoalPlan`/`plan_goal`, `rows_for`, `row_key`. |
@@ -93,7 +112,7 @@ reached as `panel.main.<name>`.
 | `view.py` | 440 | `footer_items` (delegating to `keymap`), `footer_lines`, `hit_test`, `goal_hint`, `session_depths`, `follow_viewer_switch`, `highlighted_row`, `role_attr`, `fit_row`, `layout_lines`, `build_lines`, `draw`. |
 | `help.py` | 173 | The `?` keys menu: `help_lines`, `help_box_key`, `help_mouse_pick` and `help_box`, drawn through `boxes.run_picker`; long actions wrap onto non-selectable continuation lines. |
 | `boxes.py` | 923 | `run_picker` (with an optional pinned footer), the new-session box, the Move-to box and the project-grouped Trash box with its aligned rows and key handlers. |
-| `actions.py` | 571 | `present_session`, `new_session`, `detach_panel`, `run_command`, `prompt_line`, and every goal/session row action, including delete/restore/purge. |
+| `actions.py` | 593 | `present_session`, `PendingPresentation`, `new_session`, `detach_panel`, `run_command`, `prompt_line`, and every goal/session row action, including delete/restore/purge. |
 
 Import direction, bottom-up; no cycles, nothing imports upward:
 `core` and `keymap` import nothing internal; `parsers`, `procs`, `tmuxctl` and
@@ -311,6 +330,22 @@ file read alone. Six independent gates:
 A hidden pane that completed its turn sets the in-memory attention mark, which
 keeps its row on needs input after the pane is gone until the session is
 presented or starts a new turn. Attention never keeps a process alive.
+
+`reap_hidden` requires a process snapshot to kill a pane. On a successful
+completed-pane kill it remembers each descendant agent's PID and the session
+identity from the tag. A Pi handoff can leave argv naming the parent, and
+command text can change during shutdown. `stopping_agents` forgets a PID only
+when it is absent from a nonempty snapshot. This is panel-local memory, not
+managed ownership: deletion checks are unchanged.
+
+Before spawning, `present_session` refuses any matching outside PID not in
+that set, even if another copy is exiting. A matching shutdown (by argv or
+tag) or an unknown snapshot returns a `PendingPresentation` instead.
+`App.refresh` retries through the same presentation path for up to 10 seconds,
+using fresh sessions and panes. Input cancels the request, as does a changed
+highlight or viewer tag, a missing session, or loss of panel focus or attachment.
+`present_session` checks the viewer tag and panel focus after resolving the
+retry's fresh layout, before presenting anything. No pane ID is saved.
 
 `q`, Ctrl-C and Ctrl-C in the delete prompt call `detach_panel()`, which runs
 `tmux detach-client` for the panel's session and nothing else: panel, viewer and

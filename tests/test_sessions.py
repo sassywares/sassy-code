@@ -6,6 +6,7 @@ import json
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
@@ -237,6 +238,165 @@ class CommandTests(unittest.TestCase):
             "claude",
         )
         self.assertEqual(panel.command_harness("pi --session abc"), "pi")
+
+    def test_only_the_agent_blocks_reopening_a_session(self):
+        procs = [
+            panel.Proc(10, 1, "Python /path/buildlog digest --harness pi --session abc"),
+            panel.Proc(11, 1, "grep pi --session abc"),
+        ]
+        self.assertFalse(panel.external_session_running("abc", [], procs))
+        procs.append(panel.Proc(12, 1, "node /usr/local/bin/pi --session abc"))
+        self.assertEqual(panel.external_session_pids("abc", [], procs), {12})
+
+    def test_present_session_requires_an_external_writer_for_the_same_session(self):
+        target = session("abc-123", 100.0)
+        viewer = panel.PaneInfo("%2", "@1", "sassy-code", 20, "other")
+        helper = "Python /path/buildlog digest --harness pi --session abc-123"
+        request = "pi --mode json -p --no-session -- --session abc-123"
+        for harness, command, blocked in (
+            ("pi", request, False),
+            ("pi", "pi --mode json --no-session -p summarize --session abc-123", False),
+            ("pi", "pi --mode json --no-session --my-session abc-123", False),
+            ("pi", "claude --resume abc-123", False),
+            ("pi", "pi -p -- --session abc-123", False),
+            ("pi", "pi -p 'summarize --session abc-123'", False),
+            ("pi", "pi -p summarize --session abc-123", True),
+            ("pi", "pi --session abc-123 -p explain --no-session please", True),
+            ("pi", "pi --session abc-123 --no-session -p summarize", False),
+            ("pi", "pi --my-session abc-123", False),
+            ("pi", "pi --other--session abc-123", False),
+            ("pi", "pi --session abc-123", True),
+            ("pi", "pi --session abc", False),  # Ambiguous with abc-999.
+            ("pi", "pi --session abc-1", True),
+            ("pi", "pi --mode json -p --session=abc-123 summarize", True),
+            ("pi", "node -- /bin/pi --session-id abc-123", True),
+            ("pi", "pi --session-id=abc-123 -- --no-session", True),
+            ("claude", "pi --session-id abc-123", False),
+            ("claude", "claude -p 'summarize --resume abc-123'", False),
+            ("claude", "claude -p summarize --resume abc-123", True),
+            ("claude", "claude --resume abc-123 -p explain --no-session-persistence", True),
+            ("claude", "claude --other-r abc-123", False),
+            ("claude", "claude -p --no-session-persistence --resume abc-123", False),
+            ("claude", "node -r abc-123 /bin/claude -p summarize", False),
+            ("claude", "claude -p --resume abc-123 summarize", True),
+            ("claude", "claude --resume=abc-123", True),
+            ("claude", "claude -r abc-123", True),
+            ("claude", "claude -r=abc-123", True),
+            ("claude", "claude --session-id=abc-123", True),
+        ):
+            with self.subTest(command=command, harness=harness):
+                target.harness = harness
+                groups = [panel.Group(target.cwd, [target, session("abc-999", 90.0)])]
+                procs = [panel.Proc(10, 1, helper), panel.Proc(11, 10, request)]
+                if command != request:
+                    procs.append(panel.Proc(12, 1, command))
+                with patch.object(panel.procs, "process_table", return_value=procs), \
+                     patch.object(panel.panes, "visible_layout", return_value=("%1", [viewer], "%2")), \
+                     patch.object(panel.panes, "spawn_session_pane", return_value="%3") as spawn, \
+                     patch.object(panel.actions, "_present_pane", return_value=None), \
+                     patch.object(panel.state, "_write_state"), patch.object(panel.core, "clear_attention"):
+                    result = panel.present_session(target, groups)
+                if blocked:
+                    self.assertIn("already running outside", result)
+                    spawn.assert_not_called()
+                else:
+                    self.assertIsNone(result)
+                    spawn.assert_called_once_with(target)
+
+    def test_external_pi_short_id_requires_a_unique_match_unless_exact(self):
+        first = session("abc-123", 100.0)
+        second = session("abc-999", 110.0)
+        exact = session("abc", 120.0)
+        group = panel.Group(first.cwd, [first])
+        procs = [panel.Proc(10, 1, "pi --session abc")]
+
+        def writers(target):
+            return panel.external_writer_pids(target, [group], [], procs)
+
+        self.assertEqual(writers(first), {10})
+        group.sessions.append(second)
+        self.assertEqual(writers(first), set())
+        self.assertEqual(writers(second), set())
+        group.sessions.append(exact)
+        self.assertEqual(writers(exact), {10})
+        self.assertEqual(writers(first), set())
+        self.assertEqual(writers(second), set())
+
+    def test_harness_mentions_are_not_programs(self):
+        for command in (
+            "Python /path/buildlog digest --harness pi --session abc",
+            "grep pi --session abc",
+            "grep /usr/local/bin/claude --resume abc",
+            "/usr/bin/grep pattern bin/pi --session abc",
+            "/usr/bin/grep pattern bin/claude --resume abc",
+            "/bin/echo bin/pi --session abc",
+            "/bin/echo bin/claude --resume abc",
+            "/bin/echo tools/bin/pi --session abc",
+            "env PI_PROFILES_STATE_DIR=/my state echo /my state/bin/pi --session abc",
+            "env NAME=value tool --harness claude --session-id abc",
+            "bash /tmp/report pi --session abc",
+            "sh -lc pi --session abc; exec zsh",
+            "node /tmp/report.js pi --session abc",
+            "node /tmp/report.js /opt/claude-code/cli.js --resume abc",
+            "node /tmp/report.js @anthropic-ai/claude-code/cli.js --resume abc",
+            "node /tmp/inspect-claude-code.js --resume abc",
+            "echo node /opt/@anthropic-ai/claude-code/cli.js --resume abc",
+            "node -e pi --session abc",
+            "node --trace-warnings --eval pi --session abc",
+            "node --print=code /opt/bin/pi --session abc",
+            "node --require /opt/bin/pi /tmp/report.js --session abc",
+            "node --require=/tmp/module.js /tmp/report.js bin/pi --session abc",
+            "deno eval /opt/claude-code/cli.js --resume abc",
+            "bash -p -lc /opt/bin/pi --session abc",
+            "bash --rcfile /opt/bin/pi /tmp/report.sh --session abc",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(panel.command_harness(command))
+
+    def test_live_agents_block_external_reopen_and_survive_hidden_reaping(self):
+        pane = panel.PaneInfo("%1", "@1", panel.BG_SESSION, 10, "abc")
+        active = session("abc", 100.0, last_role="user")
+        groups = [panel.Group(active.cwd, [active])]
+        self.assertFalse(active.is_complete())
+        for command, expected in (
+            ("node --max-old-space-size=4096 /opt/bin/pi --session abc", "pi"),
+            ("node --trace-warnings /usr/local/bin/pi --session abc", "pi"),
+            ("node --require /tmp/module.js -- /opt/bin/pi --session abc", "pi"),
+            ("deno run -A /opt/claude-code/cli.js --resume abc", "claude"),
+            ("bash -p /opt/bin/pi --session abc", "pi"),
+            ("bash -o pipefail /opt/bin/pi --session abc", "pi"),
+            ("node /opt/node tools/bin/pi --session abc", "pi"),
+            ("node /opt/claude tools/bin/pi --session abc", "pi"),
+            ("/usr/bin/env PI_PROFILES_STATE_DIR=/my state /my state/bin/pi --session abc", "pi"),
+        ):
+            with self.subTest(command=command):
+                active.harness = expected
+                procs = [panel.Proc(10, 1, "/bin/sh"), panel.Proc(11, 10, command)]
+                self.assertEqual(panel.command_harness(command), expected)
+                self.assertEqual(panel.external_session_pids("abc", [], procs), {11})
+                self.assertFalse(panel.external_session_running("abc", [pane], procs))
+                self.assertTrue(panel.pane_is_live(pane, procs))
+                self.assertEqual(panel.pane_running_session(pane, procs), "abc")
+                with mock.patch.object(panel.tmuxctl, "kill_pane") as kill:
+                    panel.reap_hidden([pane], groups, procs, {pane.id: 0.0})
+                    kill.assert_not_called()
+
+    def test_harness_launchers_and_flattened_ps_paths(self):
+        for command, expected in (
+            ("/usr/bin/env -u PI_PROFILES_STATE_DIR /opt/bin/pi", "pi"),
+            ("env PI_PROFILES_STATE_DIR='/my state' '/my state/bin/pi'", "pi"),
+            ("/Users/Some One/bin/pi --session abc", "pi"),
+            ("/bin/bash /Users/user's home/custom state/bin/pi", "pi"),
+            ("/bin/sh -eu /tmp/bin/claude --resume abc", "claude"),
+            ("/usr/bin/node node_modules/@anthropic-ai/claude-code/cli.js", "claude"),
+            ("node --no-warnings /usr/local/bin/pi", "pi"),
+            ("/usr/bin/env node /opt/My Tools/bin/pi --session abc", "pi"),
+            ("bun /opt/@anthropic-ai/claude-code/cli.js", "claude"),
+            ("deno run /opt/My Tools/claude-code/cli.js", "claude"),
+            ("claude --resume abc --prompt pi", "claude"),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(panel.command_harness(command), expected)
 
     def test_a_shell_wrapper_mentioning_claude_is_not_the_agent(self):
         command = "sh -c 'claude --resume abc; exec zsh'"
