@@ -17,6 +17,7 @@ in [`docs/architecture.md`](docs/architecture.md); the words are in
 | `VERSION` | Current release version; see Releasing. |
 | `bin/` | `release` (vendored release script) and `release-ignore`. |
 | `.sassywares/` | Sassy Skills config and README (project-agnostic metadata). |
+| `agent/skills/sassy-code/` | The shipped Agent Skill that teaches a coding agent the command line, harness-neutral; its commands mirror `README.md` § Command line. |
 | `.agents/skills/sassy-code-release/` | Project skill that runs `bin/release`. |
 | `.agents/skills/sassy-code-shot/` | Project skill that regenerates `assets/sassy-code.svg` from a demo store and commits it when it changed. |
 | `assets/sassy-code.svg` | The README screenshot. Text, not a bitmap: a panel change shows up as a readable diff. Never edit by hand. |
@@ -132,6 +133,7 @@ python3 -m unittest tests.test_background   # isolated tmux lifecycle
 bash tests/tmux-pane-keys.sh                # key-binding regression
 bash tests/tmux-layout.sh                   # narrow-panel geometry, failing panel
 bash tests/shot-gate.sh                     # screenshot release gate, throwaway origin
+bash tests/launcher-symlink.sh              # CLI through a symlinked launcher
 ```
 
 The discover run covers the store, row, mouse and move suites plus

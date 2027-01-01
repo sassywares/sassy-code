@@ -2,7 +2,17 @@
 # main: left pane = session control panel, right pane = session viewer.
 set -euo pipefail
 
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The documented install symlinks this file onto PATH, so follow the links to
+# the checkout. A relative target is relative to the directory of its link.
+SOURCE="${BASH_SOURCE[0]}"
+while [ -h "$SOURCE" ]; do
+  TARGET="$(readlink "$SOURCE")"
+  case "$TARGET" in
+    /*) SOURCE="$TARGET" ;;
+    *) SOURCE="$(dirname "$SOURCE")/$TARGET" ;;
+  esac
+done
+DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
 
 # Arguments run the command line and exit; none open the panel. The CLI needs
 # no tmux. The caller's directory is its default project, so it is passed along
