@@ -116,12 +116,13 @@ trashes the whole subtree. *Avoid: subgoal, phase, step, child goal.*
 **Collapse** — hide a group's or container's children but keep its row visible;
 the inverse is **expand**. *Avoid: fold/unfold, close/open.*
 
-**Done goal / done slice / done session** — marked with `x`: `✓`, sunk below
+**Done goal / done slice / done session** — marked with `x` or a `done`
+command: `✓`, sunk below
 active siblings, and for containers collapsed. The mark outranks every other
 session status, `error` included, so a failed session filed away with `x` stays
 done. A done session is dimmed and stored by id in `sessions.json` (never in the
-transcript). New activity, another `x`, or starting a session in a done
-container revives it. *Avoid: archived,
+transcript). New activity, another `x`, a `reopen` command, or starting a
+session in a done container revives it. *Avoid: archived,
 hidden, deleted.*
 
 **Delete** — `D` on a session stops its managed agent, moves the transcript to
@@ -153,7 +154,8 @@ process alive. *Avoid: notification, unread.*
 at once; the contextual item asks for harness, then name. *Avoid: harness menu,
 dialog.*
 
-**Move** — re-filing a session with `m` into a goal or slice, or back to
+**Move** — re-filing a session with `m`, a drag or `session move` into a goal
+or slice, or back to
 **loose** (`⌂ Top level`). Moves stay inside one project; only sessions move. The
 session keeps running, and a done target reopens and expands. Explicit loose
 membership in `goals.json` wins over inherited membership. *Avoid: reassign,
@@ -164,7 +166,8 @@ press-and-release **moves**. Gestures: [`README.md`](README.md#mouse).
 
 **Calling session** — the session a shell command was run from: the one its
 tmux pane holds, else the id in `SASSY_CODE_SESSION`, and only while that
-session is mid-turn. Its project is the default project of every command.
+session is mid-turn. Its project is the default project of goal, slice and
+`list` commands.
 Unconfirmed or ambiguous, it is never guessed: a command that would need its
 project is refused and asks for `--project`. Only with no calling session at all
 is the shell's working directory the default.
@@ -185,7 +188,8 @@ palette, ex mode.*
 **Agent control** — what a session launched by the panel is given so its agent
 can use the **command line**: the sassy-code skill, a one-line instruction, the
 `sassy-code` command and the session's id, plus in Claude Code permission to run
-that command. It lives on the launch line only; `SASSY_CODE_AGENT_CONTROL=0`
+that command. A Pi project with its own `.pi/APPEND_SYSTEM.md` gets no
+instruction. It lives on the launch line only; `SASSY_CODE_AGENT_CONTROL=0`
 leaves it off. *Avoid: agent access, remote control.*
 
 ## The repository

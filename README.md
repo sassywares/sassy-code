@@ -236,7 +236,7 @@ another kind is refused in the footer. The `:` line also takes the
 `--project` options, anywhere among the words (`:goal done --goal "Auth v2"`,
 `:session move --goal "Auth v2"`); a named target wins over the highlight. Any
 other word starting with `--` is refused unless it follows a bare `--`, and
-`--json` and `--all` work only from a shell.
+`list`, `--json` and `--all` work only from a shell.
 
 `D` on a session asks `Delete session '<title>'? y/n` in the footer. Deleting is
 soft: the transcript moves to the trash and can be restored. It refuses, naming
@@ -547,7 +547,9 @@ running copy before starting one. Another key, click, scroll or leaving the
 panel cancels the request. A copy running outside sassy-code still blocks
 reopening with a warning until it exits.
 The warning depends on the harness's process line naming the session; current Pi
-does not, so an outside Pi copy may not be detected.
+does not, so an outside Pi copy may not be detected. For the same reason `D`
+refuses to delete a live managed Pi session as liveness unknown, and a Pi
+handoff made from a handoff may not be followed.
 The warning requires the same harness and a session selector (a unique short ID
 also works for Pi). A log reader, a disposable `pi --no-session` request or a
 session ID in text after `--` doesn't count. A non-interactive agent that writes

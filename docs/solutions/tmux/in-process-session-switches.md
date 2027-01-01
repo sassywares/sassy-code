@@ -1,9 +1,9 @@
 ---
 title: Follow in-process session switches so a pane keeps one identity
 category: tmux
-tags: [handoff, fork, clone, panes, session-store, status]
+tags: [handoff, fork, clone, new, clear, resume, caller, panes, session-store, status]
 created: 2026-10-23
-updated: 2026-10-23
+updated: 2027-01-01
 ---
 
 ## Problem
@@ -89,9 +89,32 @@ the newest unclaimed child of that root is the live session. Never let the argv
 session itself block the walk — it is the pane's own identity, not another
 pane's.
 
+## Switches with no link: confirm before writing
+
+Lineage covers only switches that leave a `parentSession`. A Pi `/new` or
+`/resume` leaves none, and Claude Code transcripts have no session-level parent
+at all, so after a `/new`, `/resume` or `/clear` the tag, the command line and
+`SASSY_CODE_SESSION` can all still name the session that was left. Claude Code's
+live registry (`sessions/<pid>.json`) changes `sessionId` on `/clear`; see
+[the live checks](../tooling/agent-control-live-checks.md) for what was tried.
+
+A stale answer is harmless to look at and harmful to act on: a command run by an
+agent would write to the old session and report success. `identity.caller_session()`
+therefore does not trust a resolved pane or id on its own. A calling agent is in
+the middle of a turn, while a session it has left is normally idle, so a caller
+is accepted only while `status.pending_turn()` is true and is otherwise refused
+with a request for `--session`. Fixing the pane lookup further does not remove
+the need: with no link on disk there is nothing to follow.
+
+This is evidence, not proof. Read from code, not run live: a left transcript
+whose last turn never resolved (a killed agent, for one) would still pass. The
+panel's own tracking after `/new`, `/resume` and `/clear` was not changed by
+this.
+
 ## Prevention
 
-`tests/test_sessions.py` covers handoff, chained switches, copied-history forks,
+`tests/test_session_cli.py` covers the refusals (`/new`, a Claude Code `/clear`,
+an idle caller). `tests/test_sessions.py` covers handoff, chained switches, copied-history forks,
 stale completed branches, and claimed successors. `tests/test_background.py`
 covers the pane side: the status marker moves to the successor, the pane is
 re-tagged (including after a restart with the option removed), and selecting the

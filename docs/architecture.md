@@ -12,9 +12,11 @@ with `-b -l $WIDTH` so the **control panel** is the narrow left pane and the
 `@sassy_panel=<start time>`, and sends it `PANEL_CMD --target <viewer pane id>`.
 Only the panel pane is killed when the panel exits; any non-zero exit except 130
 (Ctrl-C, a normal way out) prints `sassy-code: panel exited with status N. Press
-Enter to close.` and waits for Enter. `q` only detaches.
+Enter to close.` and waits for Enter. `q` only detaches. `main` follows
+symlinks to find its checkout, so the installed `sassy-code` link works.
 
-`PANEL_CMD` is `cd "$DIR" && env PYTHONPATH="$DIR" python3 -m panel`. The `cd`
+`PANEL_CMD` is `cd "$DIR" && env PYTHONPATH="$DIR"
+SASSY_CODE_AGENT_CONTROL=<value> python3 -m panel`. The `cd`
 is load-bearing: `python3 -m` puts the caller's cwd on `sys.path` ahead of
 `PYTHONPATH`, so a project with its own `panel/` package would be imported. The
 panel always runs with the repo as its cwd and never reads it; every spawned
@@ -64,8 +66,8 @@ be mid-turn (`status.pending_turn`), a named session still mid-turn must not
 have been passed over for a successor, and the transcript's id must be the one
 asked for. A command typed from an idle agent pane is therefore refused without
 `--session`. `session done` never asks for the caller. The caller's project is
-also the default project of the other commands; an unconfirmed caller leaves
-the directory the command was typed in.
+also the default project of goal, slice and `list` commands; an unconfirmed
+caller refuses them unless `--project` is given.
 
 ## Launch injection
 
@@ -186,29 +188,30 @@ reached as `panel.main.<name>`.
 | `__init__.py` | 42 | Facade: wildcard re-exports of every non-app module, plus a few leading-underscore names tests read. Reads only. |
 | `__main__.py` | 3 | `from panel.main import main; raise SystemExit(main())`. |
 | `main.py` | 773 | `App` (`setup`, `run`, `dispatch_key`, `refresh`, `draw`, `teardown`, `set_tier`), `main_curses`/`_main_curses` (the curses wrapper seam and event loop), `list_lines`, `main()` and its argparse. |
-| `core.py` | 361 | Constants (stores, state filenames, limits, columns, `STATUS`, `HARNESS`, mouse masks, `MOVE_*`, `REAP_GRACE`, `LEGACY_STATE_FILE`), the five dataclasses, time/text/width helpers, `rel_time`, `_infer_status`, and in-memory attention (`mark_attention`, `clear_attention`, `attention_active`). |
+| `core.py` | 392 | Constants (stores, state filenames, limits, columns, `STATUS`, `HARNESS`, mouse masks, `MOVE_*`, `REAP_GRACE`, `LEGACY_STATE_FILE`), the five dataclasses, time/text/width helpers, `rel_time`, `_infer_status`, and in-memory attention (`mark_attention`, `clear_attention`, `attention_active`). |
 | `keymap.py` | 221 | The one binding table (`Row(scope, keys, action, footer, menu, also, listed)`, `ROWS`), `scope_for_row`, `footer_for_scope`, `footer_items`, `menu_rows`, `listed_rows`. `also` holds a hidden alias and a `menu=False`/`listed=False` row stays wired. |
 | `parsers.py` | 488 | Claude transcript helpers and task-run tracking, `parse_pi_session`, `parse_claude_session`, `parse_session`, and `write_title` (the native title append a rename writes). |
 | `procs.py` | 397 | `process_table`, `descendants`, command detection, `running_session_processes`, `is_server_command`, `working_claude_sessions` (Claude's live registry). |
 | `state.py` | 542 | `STATE_DIR`, the legacy state-file migration, read/write `current`, and the JSON stores (`goals.json`, `sessions.json`, `trash/index.json`) with validation, atomic writes, mtime+size caches, corrupt-file guards and done marks. |
 | `goals.py` | 752 | Goal records and loading, `parentSession` inheritance, create/rename/done/delete/move/filing, tree queries and rollup, hints, `new_session_plan`, `new_box_goal_action`, `new_box_sections`, `should_open_new_box`, and delete/restore snapshots of goal membership. |
 | `tmuxctl.py` | 239 | Pure tmux plumbing: `tmux()`, pane queries, `layout_panes`, `managed_panes`, `viewer_pane_id`, `panel_pane_for`, tags, swap, focus, `send_reload`, `_spawn_bg_window`. No policy, no liveness decision. |
-| `panes.py` | 440 | Harness data and spawn helpers, session index/switch, liveness (`pane_has_agent`, `pane_is_live`, `pane_switch_target`), adoption, `visible_layout`, `refresh_hidden`, `reap_hidden`, `reload_managed_panes`. |
-| `identity.py` | 187 | `session_matches`/`read_match` (one transcript by id or prefix) and `caller_session` (pane, then `SASSY_CODE_SESSION`). |
+| `panes.py` | 550 | Harness data and spawn helpers, session index/switch, liveness (`pane_has_agent`, `pane_is_live`, `pane_switch_target`), adoption, `visible_layout`, `refresh_hidden`, `reap_hidden`, `reload_managed_panes`. |
+| `identity.py` | 185 | `session_matches`/`read_match` (one transcript by id or prefix) and `caller_session` (pane, then `SASSY_CODE_SESSION`). |
 | `status.py` | 188 | `pending_turn`, `session_status`, `session_files`/`read_session` with the parse cache, `load_groups`. |
 | `trash.py` | 729 | The delete preflight (`busy_reason`), the `SIGTERM`-only stop, trash load/prune/purge, `delete_session`, the `delete_subtree` cascade transaction, `restore_entry`, pane cleanup and the picker filter. |
 | `rows.py` | 541 | Recency, `canonical_group_names`, the tier map and limits, `GoalPlan`/`plan_goal`, `rows_for`, `row_key`. |
 | `mouse.py` | 245 | `mouse_kind`, `click_kind`, drag/press/release helpers, `wheel_notch`, `more_click_action`, `cursor_for_key`, `mouse_debug`. |
 | `view.py` | 440 | `footer_items` (delegating to `keymap`), `footer_lines`, `hit_test`, `goal_hint`, `session_depths`, `follow_viewer_switch`, `highlighted_row`, `role_attr`, `fit_row`, `layout_lines`, `build_lines`, `draw`. |
-| `help.py` | 173 | The `?` keys menu: `help_lines`, `help_box_key`, `help_mouse_pick` and `help_box`, drawn through `boxes.run_picker`; long actions wrap onto non-selectable continuation lines. |
-| `boxes.py` | 923 | `run_picker` (with an optional pinned footer), the new-session box, the Move-to box and the project-grouped Trash box with its aligned rows and key handlers. |
+| `help.py` | 181 | The `?` keys menu: `help_lines`, `help_box_key`, `help_mouse_pick` and `help_box`, drawn through `boxes.run_picker`; long actions wrap onto non-selectable continuation lines. |
+| `boxes.py` | 942 | `run_picker` (with an optional pinned footer), the new-session box, the Move-to box and the project-grouped Trash box with its aligned rows and key handlers. |
 | `actions.py` | 533 | `present_session`, `PendingPresentation`, `new_session`, `detach_panel`, `apply_command` (the `:` prompt's side of `commands`), `prompt_line`, and every goal/session row action, including delete/restore/purge. |
 | `commands.py` | 573 | The noun-verb grammar (`parse_command`, `split_line`, `split_argv`), name/id resolution, `Context`, `Result` and `execute`, the one dispatcher. |
-| `cli.py` | 290 | The shell side: `run`, the text and `--json` output, and `list`. |
+| `cli.py` | 293 | The shell side: `run`, the text and `--json` output, and `list`. |
 
 Import direction, bottom-up; no cycles, nothing imports upward:
 `core` and `keymap` import nothing internal; `parsers`, `procs`, `tmuxctl` and
-`state` import only `core`; `goals` adds `state`; `status` adds `panes`,
+`state` import only `core`; `panes` adds `tmuxctl` and `procs`; `goals` adds
+`state`; `status` adds `panes`,
 `tmuxctl`, `parsers`, `procs`, `state` and `goals`; `identity` adds `panes`,
 `procs`, `status` and `tmuxctl`; `commands` adds `goals`, `identity`, `parsers`,
 `state` and `status`; `trash` adds `status`; `rows` adds `goals`; `view` adds

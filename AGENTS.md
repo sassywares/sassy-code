@@ -98,6 +98,11 @@ The module map and import graph are in
   user's harness config or installed skills, and never replacing what the user
   appended to a system prompt. Its arguments follow the session selector, and
   `SASSY_CODE_AGENT_CONTROL=0` restores the plain launch lines exactly.
+- **A caller is confirmed or refused, never guessed.**
+  `identity.caller_session()` asks Claude Code's live session registry ahead of
+  the pane tag and accepts only a session that is mid-turn; `session done` never
+  takes the caller. Goal, slice and `list` commands refuse an unconfirmed caller
+  without `--project` rather than fall back to the working directory.
 - **Stdlib only.** `panel/` relies solely on the Python standard library.
 - **Single line per session.** Titles truncate with `…`; the age is
   right-aligned.
@@ -117,8 +122,9 @@ The module map and import graph are in
   title; the project heading's cyan is the one exception. Everything minor is
   dim, never a fixed white, which disappears on a light terminal.
 - **Harness behaviour is data, not branches.** A new harness is one
-  `core.HARNESS` entry (label, glyph, and the native title line type and field
-  a rename writes), one parser in `parsers`, and its resume/new commands in
+  `core.HARNESS` entry (label, glyph, the native title line type and field a
+  rename writes, how a transcript file is named, any switch header or live
+  registry, and the `inject` data), one parser in `parsers`, and its resume/new commands in
   the `panes` helpers; never scatter `if harness == …` through the panel.
 - **Pi-only actions stay Pi-only.** `r` (`/reload`) targets managed Pi panes
   only; Claude Code has no equivalent. Claude transcripts have no session-level
@@ -145,7 +151,8 @@ bash tests/launcher-symlink.sh              # CLI through a symlinked launcher a
 ```
 
 The discover run covers the store, row, mouse and move suites plus
-`test_cli`, `test_session_cli`, `test_sessions`, `test_claude_sessions`, `test_selection`,
+`test_cli`, `test_session_cli`, `test_session_rename`, `test_sessions`,
+`test_claude_sessions`, `test_status`, `test_keys`, `test_selection`,
 `test_reload`,
 `test_shot_render` (the screenshot renderer, loaded by path from the skill) and
 `test_shot_env` (the two env knobs that fixture needs).
