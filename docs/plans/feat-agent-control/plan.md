@@ -37,6 +37,13 @@ Give any Pi or Claude Code session opened through the panel the ability to manag
 - D23: `session done` requires a named session; with none named it is refused with the reason. Goals and slices can be marked done by any caller, and `session reopen`, `session move` and `session rename` still default to the calling session. (user-approved, over allowing self-done as a last action or adding a grace window to done marks: newer activity in a session undoes its done mark, so a session that marks itself done and then writes its closing message reopens; from code: `panel/state.py:396-424`)
 - D24: Documents change with the code, per the project's upkeep table: `README.md` (commands, the environment variable, files), `CONCEPTS.md` (the command line entry respelled, the agent control entry, the goal line of D21), `docs/architecture.md` (the CLI entry and launch injection), `AGENTS.md` (layout rows and the new rules), and `docs/solutions/` (the experiment findings, and the rename-prefill entry respelled). (from code: `AGENTS.md` § Docs upkeep)
 - D25: Every QA row is `Manual`: the project has no dogfood recipe configured. (from code: `.sassywares/config.yaml` has no `dogfood` key)
+- D26: Store writes hold an inter-process lock across read, apply and replace; this supersedes D6's "safe as-is". (R01)
+- D27: The caller is confirmed or refused. Claude Code's live session record for the pane's process wins over the pane tag; any caller that is not visibly mid-turn, from the pane or the exported id, is refused, and an ambiguous successor is refused. The pane lookup follows Pi `/handoff`, `/fork` and `/clone` only, superseding D10's rationale about `/new`. The panel's own tracking after `/new`, `/resume` or `/clear` is unchanged here. (R02)
+- D28: `list` is a command-line verb only, an exception to D14. (R03)
+- D29: A Pi session in a project with its own `.pi/APPEND_SYSTEM.md` gets no one-line instruction, an exception to D18; an existing global file is passed ahead of the instruction. (R04)
+- D30: Moving a session into a goal it only inherits writes explicit membership and reports `moved`, an exception to D16. (R05)
+- D31: A goal, slice or `list` command with a calling session that cannot be confirmed and no `--project` is refused; with no calling session the current directory stays the default. (R06)
+- D32: `sassy-code` is installed as a symlink to `main` on `PATH`, not a shell alias, so the injected shim's bare-call refusal holds; `main` gets no refusal of its own. (R07)
 
 ## Constraints
 - Done marks keep their existing meaning; nothing in this plan changes how activity reopens a session. (D23)
@@ -53,6 +60,8 @@ Give any Pi or Claude Code session opened through the panel the ability to manag
 - Non-goal: collapse and expand are view state and stay panel-only. (D7)
 
 ## Deferred
+- F7: The panel following a session after `/new`, `/resume` or `/clear`, and Pi process lines carrying no session selector — a follow-up plan. (user-deferred, R02)
+- F8: A proper install and update path for other users. (user-deferred, R07)
 - F5: The repo folder names for the skill and the `PATH` shim, and the name of the variable carrying the session id into a launched session. (implementation-time)
 - F6: The exact files Claude Code needs around a skill loaded by `--plugin-dir`, checked against its current documentation before writing them. (implementation-time)
 - F4: How a session command finds one transcript by id without loading every project. (implementation-time)
@@ -228,3 +237,11 @@ Status values: `Pending` | `In progress` | `Blocked` | `Done` | `Withdrawn — R
 
 | R | Date | Class | Target | Summary | Status |
 |---|------|-------|--------|---------|--------|
+| R01 | 2027-01-01 | gap | P2 | Store lock; D6 corrected | open |
+| R02 | 2027-01-01 | mixed | P3 | Caller confirmed or refused; panel tracking deferred | open |
+| R03 | 2027-01-01 | amend | P2 | `list` is CLI-only | open |
+| R04 | 2027-01-01 | amend | P5 | No instruction for a Pi project append file | open |
+| R05 | 2027-01-01 | gap | P3 | Inherited move says `moved` | open |
+| R06 | 2027-01-01 | amend | P3 | Goal commands refuse an unconfirmed caller | open |
+| R07 | 2027-01-01 | amend | P5 | Symlink install replaces the alias | open |
+| R08 | 2027-01-01 | scope | plan | Stabilise the tmux background tests | open |
