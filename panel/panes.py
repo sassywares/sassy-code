@@ -18,6 +18,12 @@ from panel import core, tmuxctl as _tmux
 from panel import procs as _procs
 from panel.core import Group, PaneInfo, Proc, Session
 
+# The repo's agent control files: the skill, the Claude Code plugin manifest and
+# the `bin/` that puts `sassy-code` on a session's PATH.
+AGENT_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "agent"
+)
+
 
 def _pi_shim() -> str | None:
     """Check at launch time: the panel's PATH can predate pi-profiles."""
@@ -69,11 +75,74 @@ def _pi_invoke(flag: str, session_id: str) -> str:
     return shlex.join(["/usr/bin/env", *state, shim, flag, session_id])
 
 
+def _appended_prompts(spec: dict, cwd: str) -> list[str]:
+    """What to pass to the harness's append flag for a session in *cwd*.
+
+    A harness with a `prompt_file` reads it only when the flag is absent, so the
+    user's own file is passed again ahead of the instruction. A project file is
+    read only in a trusted project, which the panel cannot tell: pass nothing
+    and leave the harness to load it.
+    """
+    own = spec.get("prompt_file")
+    if not own:
+        return [core.AGENT_INSTRUCTION]
+    cwd = cwd or os.path.expanduser("~")
+    if os.path.exists(os.path.join(cwd, own["project_dir"], own["name"])):
+        return []
+    home = os.path.expanduser(os.environ.get(own["home_env"]) or own["home"])
+    # A relative directory is relative to the session's, as the harness reads it.
+    path = os.path.join(cwd, home, own["name"])
+    kept = [path] if os.path.exists(path) else []
+    return [*kept, core.AGENT_INSTRUCTION]
+
+
+def _agent_control(invoke: str, harness: str, session_id: str, cwd: str) -> str:
+    """*invoke* carrying agent control, or unchanged when it is switched off.
+
+    The variables are set by `env`, not by shell syntax, so a csh login shell
+    runs the line too; an `env` already on *invoke* is extended, not nested. The
+    arguments follow the session selector, so command-line matching still finds
+    the real one first.
+    """
+    if os.environ.get(core.AGENT_CONTROL_ENV) == "0":
+        return invoke
+    spec = core.HARNESS[harness]["inject"]
+    args = [arg.format(agent=AGENT_DIR) for arg in spec["skill"]]
+    for value in _appended_prompts(spec, cwd):
+        args += [spec["prompt_flag"], value]
+    args += spec.get("allow", ())
+    argv = shlex.split(invoke)
+    options: list[str] = []
+    if argv[0] == "/usr/bin/env":
+        # Its `-u NAME` options must stay ahead of the first assignment.
+        at = 1
+        while argv[at] == "-u":
+            at += 2
+        options, argv = argv[1:at], argv[at:]
+    # `$PATH` is left to the pane's shell: the panel's own can be stale.
+    path = shlex.quote(os.path.join(AGENT_DIR, "bin"))
+    assignments = [
+        f'PATH={path}:"$PATH"',
+        f"{core.SESSION_ENV}={shlex.quote(session_id)}",
+    ]
+    # The pane has tmux's environment: hand it the directory the user's
+    # prompt file was looked up in.
+    key = spec.get("prompt_file", {}).get("home_env")
+    if key and os.environ.get(key):
+        assignments.append(f"{key}={shlex.quote(os.environ[key])}")
+    return " ".join([
+        "/usr/bin/env", *map(shlex.quote, options), *assignments,
+        shlex.join([*argv, *args]),
+    ])
+
+
 def session_invoke(s: Session) -> str:
     """The command that resumes *s* in a fresh pane."""
     if s.harness == "claude":
-        return f"claude --resume {shlex.quote(s.id)}"
-    return _pi_invoke("--session", s.id)
+        invoke = f"claude --resume {shlex.quote(s.id)}"
+    else:
+        invoke = _pi_invoke("--session", s.id)
+    return _agent_control(invoke, s.harness, s.id, s.cwd)
 
 
 def spawn_session_pane(s: Session) -> str:
@@ -91,6 +160,7 @@ def spawn_new_session_pane(
         invoke = f"claude --session-id {shlex.quote(session_id)}"
     else:
         invoke = _pi_invoke("--session-id", session_id)
+    invoke = _agent_control(invoke, harness, session_id, cwd)
     return _tmux._spawn_bg_window(cwd, _tmux._pane_command(invoke), tag=session_id)
 
 

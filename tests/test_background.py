@@ -763,10 +763,13 @@ class BackgroundLifecycleTests(unittest.TestCase):
                     self.tmux("send-keys", "-t", pane,
                               f'echo done > "$HOME/{sid}.done"', "Enter")
                     self.assertTrue(self.wait_for_file(home / f"{sid}.done"))
+                    log = (home / f"{sid}.log").read_text().splitlines()
+                    self.assertEqual(log[:4], [source, str(cwd.resolve()), flag, sid])
+                    # Agent control follows the selector on the real launch.
+                    self.assertEqual(log[4], "--skill")
                     self.assertEqual(
-                        (home / f"{sid}.log").read_text().splitlines(),
-                        [source, str(cwd.resolve()), flag, sid,
-                         {"path": stale, "custom": str(custom.parent.parent)}.get(source, "unset")],
+                        log[-1],
+                        {"path": stale, "custom": str(custom.parent.parent)}.get(source, "unset"),
                     )
 
         for source, path in (("path", self.fake_pi), ("legacy", legacy), ("shim", shim)):

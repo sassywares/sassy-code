@@ -40,13 +40,29 @@ AGE_WIDTH = 3
 
 BG_SESSION = "sassy-code-bg"
 DEFAULT_HARNESS = "pi"
+# Agent control: what a launched session is given. The first variable set to
+# "0" in the panel's environment launches plain sessions; the second carries the
+# launched session's id to the command line.
+AGENT_CONTROL_ENV = "SASSY_CODE_AGENT_CONTROL"
+SESSION_ENV = "SASSY_CODE_SESSION"
+# Paid for on every turn, and visible in `ps`: keep it short, with no quotes and
+# nothing that reads as a session selector.
+AGENT_INSTRUCTION = (
+    "Mirror work organised into parts (a goal with slices, a plan with phases) "
+    "into sassy-code without being asked; otherwise use it only when asked. "
+    "See the sassy-code skill."
+)
 # Small, quiet marks that say which harness owns a session. `title` is the
 # native line a rename appends and the field the parser reads back, so the
 # writer never branches on the harness. `file_id` captures the session id in a
 # transcript's file name; `parent` is the header field an in-process switch
 # records the previous file in, for a harness that has one. `registry` is the
 # (store constant, sibling directory) where a harness keeps `<pid>.json` naming
-# the session each running process holds.
+# the session each running process holds. `inject` is the agent control a launch
+# line carries: `skill` arguments (`{agent}` is the repo's `agent/`), the
+# `prompt_flag` that appends the instruction, `allow` arguments pre-approving the
+# command, and `prompt_file`, the user's own appended prompt that the flag would
+# replace.
 HARNESS = {
     "pi": {
         "label": "Pi",
@@ -54,6 +70,16 @@ HARNESS = {
         "title": {"type": "session_info", "field": "name"},
         "file_id": r"^(?:\d{4}-\d\d-\d\dT[\d-]+Z_)?(.+)\.jsonl$",
         "parent": "parentSession",
+        "inject": {
+            "skill": ("--skill", "{agent}/skills/sassy-code"),
+            "prompt_flag": "--append-system-prompt",
+            "prompt_file": {
+                "name": "APPEND_SYSTEM.md",
+                "project_dir": ".pi",
+                "home_env": "PI_CODING_AGENT_DIR",
+                "home": "~/.pi/agent",
+            },
+        },
     },
     "claude": {
         "label": "Claude Code",
@@ -61,6 +87,11 @@ HARNESS = {
         "title": {"type": "custom-title", "field": "customTitle"},
         "file_id": r"^(.+)\.jsonl$",
         "registry": ("CLAUDE_SESSIONS_DIR", "sessions"),
+        "inject": {
+            "skill": ("--plugin-dir", "{agent}"),
+            "prompt_flag": "--append-system-prompt",
+            "allow": ("--allowedTools", "Bash(sassy-code *)"),
+        },
     },
 }
 HARNESS_KEYS = tuple(HARNESS)

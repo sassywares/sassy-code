@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import shlex
+import shutil
+import subprocess
 import tempfile
 import time
 import unittest
@@ -430,6 +434,203 @@ class CommandTests(unittest.TestCase):
             ),
             "abc",
         )
+
+
+SID = "11111111-2222-3333-4444-555555555555"
+# "-r " inside the path would read as a Claude selector if injected flags came
+# before the real one.
+AGENT_DIR = "/tmp/team-r notes/agent"
+
+
+class LaunchLineTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.cwd = self.tmp / "my project"
+        self.cwd.mkdir()
+        self.agent_home = self.tmp / "pi agent"
+        self.agent_home.mkdir()
+        env = patch.dict(os.environ, {
+            "PI_CODING_AGENT_DIR": str(self.agent_home), "SHELL": "/bin/sh",
+        })
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("SASSY_CODE_AGENT_CONTROL", None)
+        os.environ.pop("PI_PROFILES_STATE_DIR", None)
+        self.shim = ""
+        for target, attr, value in (
+            (panel.panes, "AGENT_DIR", AGENT_DIR),
+            (panel.panes, "_pi_shim", lambda: self.shim or None),
+        ):
+            patched = patch.object(target, attr, value)
+            patched.start()
+            self.addCleanup(patched.stop)
+
+    def launch(self, harness: str, resume: bool) -> str:
+        with patch.object(panel.tmuxctl, "_spawn_bg_window", return_value="%9") as spawn:
+            if resume:
+                s = session(SID, 100.0)
+                s.harness, s.cwd = harness, str(self.cwd)
+                panel.spawn_session_pane(s)
+            else:
+                panel.spawn_new_session_pane(str(self.cwd), SID, harness)
+        command = spawn.call_args.args[1]
+        self.assertTrue(command.endswith("; exec /bin/sh"), command)
+        return command.removesuffix("; exec /bin/sh")
+
+    def selectors(self):
+        for harness, resume, flag in (
+            ("pi", True, "--session"), ("pi", False, "--session-id"),
+            ("claude", True, "--resume"), ("claude", False, "--session-id"),
+        ):
+            yield harness, resume, [harness, flag, SID]
+
+    def prefix(self, harness: str) -> list[str]:
+        """What `env` is given ahead of the harness command."""
+        home = f"PI_CODING_AGENT_DIR={self.agent_home}"
+        return [
+            "/usr/bin/env", f"PATH={AGENT_DIR}/bin:$PATH",
+            f"SASSY_CODE_SESSION={SID}", *([home] if harness == "pi" else []),
+        ]
+
+    def injected(self, harness: str) -> list[str]:
+        prompt = ["--append-system-prompt", panel.AGENT_INSTRUCTION]
+        if harness == "pi":
+            return ["--skill", f"{AGENT_DIR}/skills/sassy-code", *prompt]
+        return ["--plugin-dir", AGENT_DIR, *prompt,
+                "--allowedTools", "Bash(sassy-code *)"]
+
+    def test_switched_off_the_lines_are_the_plain_ones(self):
+        os.environ["SASSY_CODE_AGENT_CONTROL"] = "0"
+        for harness, resume, argv in self.selectors():
+            with self.subTest(harness=harness, resume=resume):
+                self.assertEqual(self.launch(harness, resume), " ".join(argv))
+        self.shim = "/opt/a b/bin/pi"
+        self.assertEqual(
+            self.launch("pi", True),
+            f"/usr/bin/env -u PI_PROFILES_STATE_DIR '/opt/a b/bin/pi' --session {SID}",
+        )
+
+    def test_new_and_resumed_sessions_carry_the_same_agent_control(self):
+        path = f"/usr/bin/env PATH='{AGENT_DIR}/bin':\"$PATH\""
+        for value in (None, "1", ""):
+            if value is not None:
+                os.environ["SASSY_CODE_AGENT_CONTROL"] = value
+            for harness, resume, argv in self.selectors():
+                with self.subTest(value=value, harness=harness, resume=resume):
+                    line = self.launch(harness, resume)
+                    self.assertTrue(line.startswith(
+                        f"{path} SASSY_CODE_SESSION={SID} "
+                    ), line)
+                    self.assertEqual(shlex.split(line), [
+                        *self.prefix(harness), *argv, *self.injected(harness)
+                    ])
+
+    def test_the_profile_shim_prefix_survives_injection(self):
+        self.shim = "/opt/a b/bin/pi"
+        tail = [self.shim, "--session", SID, *self.injected("pi")]
+        env, *assignments = self.prefix("pi")
+        self.assertEqual(shlex.split(self.launch("pi", True)), [
+            env, "-u", "PI_PROFILES_STATE_DIR", *assignments, *tail,
+        ])
+        # A set state directory stays next to the shim it names.
+        os.environ["PI_PROFILES_STATE_DIR"] = "/opt/a b"
+        self.assertEqual(shlex.split(self.launch("pi", True)), [
+            env, *assignments, "PI_PROFILES_STATE_DIR=/opt/a b", *tail,
+        ])
+
+    def test_pi_is_launched_with_the_agent_directory_that_was_checked(self):
+        # Relative to the session's directory, as Pi itself reads it.
+        (self.cwd / "my agent").mkdir()
+        own = self.cwd / "my agent" / "APPEND_SYSTEM.md"
+        own.write_text("mine")
+        os.environ["PI_CODING_AGENT_DIR"] = "my agent"
+        argv = shlex.split(self.launch("pi", True))
+        self.assertIn("PI_CODING_AGENT_DIR=my agent", argv[:argv.index("pi")])
+        self.assertIn(str(own), argv)
+        self.assertNotIn("PI_CODING_AGENT_DIR", self.launch("claude", True))
+        del os.environ["PI_CODING_AGENT_DIR"]
+        self.assertNotIn("PI_CODING_AGENT_DIR", self.launch("pi", True))
+
+    def test_the_line_runs_under_posix_and_csh_shells(self):
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir()
+        for name in ("pi", "claude"):
+            fake = bin_dir / name
+            fake.write_text(
+                '#!/bin/sh\nprintf "%s\\n" "$SASSY_CODE_SESSION" "$PATH" "$@"\n')
+            fake.chmod(0o755)
+        path = f"{bin_dir}:/usr/bin:/bin:/no such/dir"
+        shells = [s for s in ("/bin/sh", shutil.which("tcsh")) if s]
+        for harness, resume, argv in self.selectors():
+            line = self.launch(harness, resume)
+            for shell in shells:
+                with self.subTest(shell=shell, harness=harness, resume=resume):
+                    flags = ["-f"] if shell.endswith("csh") else []
+                    out = subprocess.run(
+                        [shell, *flags, "-c", line], capture_output=True,
+                        text=True, timeout=10,
+                        env={"PATH": path, "HOME": str(self.tmp)},
+                    )
+                    self.assertEqual(out.returncode, 0, out.stderr)
+                    self.assertEqual(out.stdout.splitlines(), [
+                        SID, f"{AGENT_DIR}/bin:{path}", *argv[1:],
+                        *self.injected(harness),
+                    ])
+
+    def test_the_users_appended_pi_prompt_is_kept(self):
+        own = self.agent_home / "APPEND_SYSTEM.md"
+        own.write_text("mine")
+        argv = shlex.split(self.launch("pi", True))
+        self.assertEqual(
+            [argv[i + 1] for i, a in enumerate(argv) if a == "--append-system-prompt"],
+            [str(own), panel.AGENT_INSTRUCTION],
+        )
+        # A project file needs project trust, so Pi is left to find it.
+        (self.cwd / ".pi").mkdir()
+        (self.cwd / ".pi" / "APPEND_SYSTEM.md").write_text("project")
+        self.assertNotIn("--append-system-prompt", self.launch("pi", False))
+        self.assertIn("--append-system-prompt", self.launch("claude", False))
+
+    def test_process_matching_reads_injected_command_lines(self):
+        viewer = panel.PaneInfo("%2", "@1", "sassy-code", 20, SID)
+        cases = []
+        for shim in ("", "/opt/a b/bin/pi"):
+            self.shim = shim
+            for harness, resume, _ in self.selectors():
+                launch = self.launch(harness, resume)
+                words = shlex.split(launch)
+                argv = words[words.index(shim if shim and harness == "pi" else harness):]
+                # `env` execs the agent, so `ps` shows the agent's own
+                # arguments, flattened and without the shell's quoting.
+                cases.append((harness, " ".join(argv), launch))
+                # The `env` process itself, where no value holds a space.
+                with patch.object(panel.panes, "AGENT_DIR", "/opt/agent"), \
+                        patch.dict(os.environ, {"PI_CODING_AGENT_DIR": "/opt/pi"}):
+                    bare = self.launch(harness, resume)
+                flat = " ".join(shlex.split(bare.replace('"$PATH"', "/usr/bin:/bin")))
+                cases.append((harness, flat, bare))
+                if harness == "pi":
+                    at = argv.index(shim or "pi") + 1
+                    cases.append((harness, " ".join(
+                        ["node", "/usr/local/bin/pi", *argv[at:]]
+                    ), launch))
+        for harness, command, launch in cases:
+            with self.subTest(command=command):
+                self.assertEqual(panel.command_harness(command), harness)
+                self.assertEqual(
+                    panel.presentation_session_id(command, harness), SID)
+                self.assertEqual(
+                    panel.session_id_from_command(command, harness), SID)
+                # The pane's shell quotes the whole line; it is not an agent.
+                self.assertIsNone(
+                    panel.command_harness(f"/bin/sh -c {launch}; exec /bin/sh"))
+                s = session(SID, 100.0)
+                s.harness = harness
+                procs = [panel.Proc(20, 1, "/bin/sh"), panel.Proc(21, 20, command)]
+                self.assertIs(
+                    panel.pane_switch_target(viewer, {SID: s}, {}, set(), procs), s)
+                self.assertEqual(panel.external_writer_pids(
+                    s, [panel.Group(s.cwd, [s])], [], [procs[1]]), {21})
 
 
 class SwitchTests(unittest.TestCase):

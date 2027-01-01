@@ -12,6 +12,8 @@ in [`docs/architecture.md`](docs/architecture.md); the words are in
 | `panel/` | The stdlib-only curses package. `__init__.py` is the read-only facade; `__main__.py` is the `-m` shim; `main.py` holds `App` and `main()`; `keymap.py` is the one binding table and `help.py` the `?` menu; `commands.py` is the one command dispatcher and `cli.py` its shell output; `identity.py` finds a session by id and the calling one. |
 | `docs/architecture.md` | The one system picture: how it works. |
 | `docs/solutions/` | Durable learnings and past bugs. Read the relevant entry before re-investigating a problem. |
+| `agent/bin/` | The `sassy-code` shim that agent control puts on a session's `PATH`; runs `main`. |
+| `agent/.claude-plugin/` | `plugin.json`, which makes `agent/` the Claude Code plugin loaded with `--plugin-dir`. |
 | `CONCEPTS.md` | Vocabulary. Read before adding or renaming a user-facing term. |
 | `README.md` | User-facing install, keys, mouse and data source. |
 | `VERSION` | Current release version; see Releasing. |
@@ -91,6 +93,11 @@ The module map and import graph are in
   same project (any depth, cycle-safe); nothing is written to `goals.json`,
   explicit membership wins, and loose lineages stay loose. `/new` and `/clear`
   land loose; membership is keyed by session id, which survives resume.
+- **Agent control is launch-line only.** It is injected on the command the
+  panel launches, as `core.HARNESS[…]["inject"]` data, never by writing the
+  user's harness config or installed skills, and never replacing what the user
+  appended to a system prompt. Its arguments follow the session selector, and
+  `SASSY_CODE_AGENT_CONTROL=0` restores the plain launch lines exactly.
 - **Stdlib only.** `panel/` relies solely on the Python standard library.
 - **Single line per session.** Titles truncate with `…`; the age is
   right-aligned.
@@ -132,8 +139,9 @@ python3 -m unittest discover -s tests       # every test module
 python3 -m unittest tests.test_background   # isolated tmux lifecycle
 bash tests/tmux-pane-keys.sh                # key-binding regression
 bash tests/tmux-layout.sh                   # narrow-panel geometry, failing panel
+bash tests/agent-bin.sh                     # the shim's bare-call refusal and the switch
 bash tests/shot-gate.sh                     # screenshot release gate, throwaway origin
-bash tests/launcher-symlink.sh              # CLI through a symlinked launcher
+bash tests/launcher-symlink.sh              # CLI through a symlinked launcher and the shim
 ```
 
 The discover run covers the store, row, mouse and move suites plus

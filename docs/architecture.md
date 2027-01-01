@@ -65,6 +65,47 @@ asked for. A command typed from an idle agent pane is therefore refused without
 also the default project of the other commands; an unconfirmed caller leaves
 the directory the command was typed in.
 
+## Launch injection
+
+New and resumed sessions pass through `panes._agent_control()`, which adds agent
+control to the launch line and nothing to any config file. What differs per
+harness is the `inject` entry on `core.HARNESS`:
+
+| Key | Holds |
+|---|---|
+| `skill` | the arguments that load the skill; `{agent}` is the repo's `agent/` |
+| `prompt_flag` | the flag that appends `core.AGENT_INSTRUCTION` |
+| `allow` | arguments pre-approving the `sassy-code` command (Claude Code) |
+| `prompt_file` | the user's appended-prompt file that `prompt_flag` would replace (Pi) |
+
+The line is `/usr/bin/env PATH=<agent/bin>:"$PATH" SASSY_CODE_SESSION=<id>
+<plain command> <arguments>`. `env` sets the variables, not shell syntax, so a
+csh or tcsh login shell runs the line; the Pi profile shim's own `env` prefix is
+extended, not nested. `$PATH` expands in the pane's shell. `env` execs the agent,
+so the agent's `ps` line holds no assignments, and the arguments follow the
+session selector, so the first selector in it is the real one.
+
+Only the exact value `SASSY_CODE_AGENT_CONTROL=0` in the panel's environment
+returns the plain command unchanged. A tmux pane does not inherit the launching
+shell's environment, so `main` always writes the variable into the panel command,
+empty when unset: a server started under `0` cannot keep control off.
+
+Claude Code records the system prompt, appended text included, on a
+conversation's first request and resends that record on resume until compaction
+(`--system-prompt-snapshot`, on by default; the launch line leaves it alone). A
+resumed session therefore keeps the prompt it began with: without the instruction
+if it began without agent control, with it if it began with control on, whatever
+the current launch passes. The skill, `PATH` and allowance follow the current
+launch.
+
+For a `prompt_file` harness, a project file means the flag is not passed (the
+file loads only in a trusted project, which the panel cannot tell); otherwise an
+existing global file is passed ahead of the instruction. A set `home_env`
+(`PI_CODING_AGENT_DIR`) is also written to the launch line, so the agent uses the
+directory the panel looked in rather than the tmux server's.
+`agent/bin/sassy-code` runs the checkout's `main`. `agent/.claude-plugin/plugin.json`
+names the Claude Code plugin, so its skill is `sassy-code:sassy-code`.
+
 ## Panes, tags and liveness
 
 A **managed pane** (the viewer or a background pane) carries

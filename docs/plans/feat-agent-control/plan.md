@@ -70,7 +70,7 @@ Give any Pi or Claude Code session opened through the panel the ability to manag
 | P2 | The `sassy-code` CLI for goals, slices and listing | In progress |
 | P3 | Session commands and caller resolution | In progress |
 | P4 | The agent control skill | In progress |
-| P5 | Launch injection | Pending |
+| P5 | Launch injection | In progress |
 | P6 | Experiments and fallbacks | Pending |
 
 Status values: `Pending` | `In progress` | `Blocked` | `Done` | `Withdrawn — R<nn>`

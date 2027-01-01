@@ -26,7 +26,12 @@ fi
 # PYTHONPATH, so any project with its own `panel/` (or a shadowing stdlib name)
 # would be imported instead. The panel never reads its own cwd; every session it
 # spawns gets an explicit `-c`.
-PANEL_CMD="$(printf 'cd %q && env PYTHONPATH=%q python3 -m panel' "$DIR" "$DIR")"
+PANEL_CMD="$(printf 'cd %q && env PYTHONPATH=%q' "$DIR" "$DIR")"
+# The panel's pane inherits the tmux server's environment, not this shell's, so
+# the agent control switch is carried on the command. Always, even unset (empty
+# means on): the server can still hold an earlier launch's `0`.
+PANEL_CMD+="$(printf ' SASSY_CODE_AGENT_CONTROL=%q python3 -m panel' \
+  "${SASSY_CODE_AGENT_CONTROL-}")"
 SESSION="sassy-code"
 WIDTH="${SASSY_CODE_WIDTH:-22%}"
 

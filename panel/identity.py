@@ -14,9 +14,7 @@ import re
 
 from panel import core, panes as _panes, procs as _procs
 from panel import status as _status, tmuxctl as _tmux
-from panel.core import PaneInfo, Proc, Session
-
-SESSION_ENV = "SASSY_CODE_SESSION"
+from panel.core import SESSION_ENV, PaneInfo, Proc, Session
 
 
 class UnconfirmedCaller(Exception):

@@ -103,8 +103,8 @@ truncation.*
 **Goal** — a named container inside one project grouping the sessions of one
 feature. Two levels: project → goal → **slice** → sessions. Its count, age and
 rank cover the whole subtree; collapsed, its gutter shows the worst descendant
-mark (`✗` > `●` > `◐`), plus `✓` when it is done. Persists in `goals.json`; harnesses
-never know about goals. *Avoid: folder, epic, workspace.*
+mark (`✗` > `●` > `◐`), plus `✓` when it is done. Persists in `goals.json`; goals are stored by sassy-code
+alone, and a harness changes them only through **agent control**. *Avoid: folder, epic, workspace.*
 
 **Slice** — a named child of a **goal**, holding sessions directly, with its own
 limit, collapse state and done mark; it cannot contain another slice. Names are
@@ -178,6 +178,12 @@ row; the shell acts on the **calling session** for `session move`, `rename` and
 `reopen`, and otherwise refuses. The shell adds `list` and `--json`. Unlike `/`, which only filters, a command
 changes state; refusals appear in the footer or on standard error. *Avoid:
 palette, ex mode.*
+
+**Agent control** — what a session launched by the panel is given so its agent
+can use the **command line**: the sassy-code skill, a one-line instruction, the
+`sassy-code` command and the session's id, plus in Claude Code permission to run
+that command. It lives on the launch line only; `SASSY_CODE_AGENT_CONTROL=0`
+leaves it off. *Avoid: agent access, remote control.*
 
 ## The repository
 

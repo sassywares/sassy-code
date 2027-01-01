@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Regression test: the launcher finds its own checkout when run through
-# symlinks, as the documented `ln -s` install does. No tmux needed.
+# symlinks, as the documented `ln -s` install does, and through the `agent/bin`
+# shim on `PATH`, as a launched session does. No tmux needed.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -47,3 +48,13 @@ done
 grep -q 'Via relative' "$TMP/state/goals.json" \
   || fail "the goal is not in the temp store"
 printf 'PASS: the command line runs through absolute and relative symlinks\n'
+
+out="$(run_link PATH="$ROOT/agent/bin:$PATH" \
+  sassy-code goal create --project "$TMP/project" "Via PATH" 2>&1)" \
+  || fail "the command on PATH failed: $out"
+case "$out" in
+  'created goal "Via PATH"'*) ;;
+  *) fail "the command on PATH printed: $out" ;;
+esac
+grep -q 'Via PATH' "$TMP/state/goals.json" || fail "the goal is not in the temp store"
+printf 'PASS: sassy-code runs from another directory through PATH\n'

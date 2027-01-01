@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# `sassy-code` on the PATH of a session the panel launched: run this checkout's
+# `main`, whatever directory the caller is in. Bare, `main` opens the panel and
+# can switch the user's tmux client, and the command is pre-approved: refuse.
+if [ "$#" -eq 0 ]; then
+  printf 'sassy-code: a command is required; this does not open the panel\n' >&2
+  exit 2
+fi
+exec "$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/main" "$@"

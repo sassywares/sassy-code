@@ -37,6 +37,7 @@ mark (`✗` > `●` > `◐`) beside its age.
 - [Keys](#keys)
 - [Mouse](#mouse)
 - [Command line](#command-line)
+- [Agent control](#agent-control)
 - [Optional: add an alias](#optional-add-an-alias)
 - [How it works](#how-it-works)
   - [Background lifecycle](#background-lifecycle)
@@ -97,6 +98,8 @@ If the file is not executable, run `chmod +x main` or `bash main`.
 - `SASSY_CODE_NEW_HARNESS=claude ./main` makes `n` start Claude Code when the
   highlighted project has no session to infer a harness from; otherwise the
   panel picks whichever harness is installed.
+- `SASSY_CODE_AGENT_CONTROL=0 ./main` launches plain sessions, without
+  [agent control](#agent-control). Only the exact value `0` turns it off.
 - `SASSY_CODE_MOUSE_DEBUG=/tmp/sassywares/scratch/mouse.log ./main` appends one
   line per mouse event (`bstate` in hex, x, y, and how it was classified), for
   pinning an unknown wheel bit. Unset, it writes nothing.
@@ -423,12 +426,56 @@ seconds on a large history.
 ### Agent skill
 
 [`agent/skills/sassy-code/SKILL.md`](agent/skills/sassy-code/SKILL.md) teaches a
-coding agent these commands and when to use them. The panel does not yet load it
-into the sessions it launches; that arrives with launch injection. Until then,
-load it by hand, and put `sassy-code` on the agent's `PATH` with a symlink in a
-directory already on it: `ln -s "$PWD/main" ~/.local/bin/sassy-code`, run from
-this checkout. The [shell alias](#optional-add-an-alias) is not enough: an
-agent's non-interactive shell does not load it.
+coding agent these commands and when to use them. Sessions the panel launches
+load it through [agent control](#agent-control). To use it in a session started
+some other way, load it by hand and put `sassy-code` on the agent's `PATH` with a
+symlink in a directory already on it: `ln -s "$PWD/main" ~/.local/bin/sassy-code`,
+run from this checkout. The [shell alias](#optional-add-an-alias) is not enough:
+an agent's non-interactive shell does not load it.
+
+## Agent control
+
+Every session the panel launches, new or resumed, can manage your goals, slices
+and sessions (a resumed Claude Code session may not get the instruction at once,
+see below). The launch line adds, for that process only:
+
+| What | Pi | Claude Code |
+|---|---|---|
+| the skill | `--skill <checkout>/agent/skills/sassy-code` | `--plugin-dir <checkout>/agent`, as `sassy-code:sassy-code` |
+| a one-line instruction: mirror work organised into parts without being asked, otherwise only when asked | `--append-system-prompt` | `--append-system-prompt` |
+| the `sassy-code` command | `agent/bin` prepended to `PATH` | the same |
+| the session's id | `SASSY_CODE_SESSION` | the same |
+| no permission prompt for `sassy-code` commands, and nothing else | Pi does not prompt | `--allowedTools 'Bash(sassy-code *)'` |
+
+The pre-approval also matches a bare `sassy-code`, so the command on a session's
+`PATH` refuses to run without arguments instead of opening the panel.
+
+Nothing of yours is modified: no file under `~/.claude` or `~/.pi`, no installed
+skill, no settings. Pi reads your `APPEND_SYSTEM.md` only when no
+`--append-system-prompt` is given, so the panel passes your global file again
+ahead of its own line. It looks for that file in `PI_CODING_AGENT_DIR` when the
+panel has it set, and then sets the same value on the Pi launch line. When the
+project has a `.pi/APPEND_SYSTEM.md`, the panel leaves the flag off and the
+instruction with it: Pi loads the project file in a trusted project and your
+global one otherwise. The skill and command are still there.
+
+Claude Code records a conversation's system prompt, appended text included, on
+its first request, and a resume sends that record until the conversation is
+compacted. So a Claude Code session begun before agent control existed, or
+outside the panel, gets the skill, the command and the pre-approval when the
+panel resumes it, but not the instruction until it is compacted. The reverse
+holds too: a session first launched with agent control keeps the instruction
+when resumed with it off, until compacted.
+
+A session started outside the panel gets none of this, even when the panel
+adopts its pane; it does the next time the panel resumes it (the instruction as
+above). A session already
+running keeps what it was launched with.
+
+Start with `SASSY_CODE_AGENT_CONTROL=0` to launch plain sessions; only the exact
+value `0` turns agent control off. The launcher
+hands the variable to the panel when it builds it, so a panel that is already
+running is not changed: end it first with `tmux kill-session -t sassy-code`.
 
 ## Optional: add an alias
 
@@ -570,6 +617,9 @@ the refresh stays cheap.
 - `panel/` — the curses control panel package.
 - `agent/skills/sassy-code/` — the Agent Skill that teaches a coding agent the
   command line.
+- `agent/bin/` — the `sassy-code` command a launched session finds on its `PATH`.
+- `agent/.claude-plugin/` — the manifest that lets Claude Code load `agent/` as a
+  plugin.
 - `tests/` — isolated tmux lifecycle, key-binding and unit tests.
 - `docs/` — architecture, durable learnings, plans.
 - `assets/` — the README screenshot, generated by `sassy-code-shot`.
