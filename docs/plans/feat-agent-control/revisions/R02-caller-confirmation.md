@@ -3,12 +3,12 @@ artifact: revision
 r: 2
 date: 2027-01-01
 generated_by: sassy-plan@0.19.16
-status: open
+status: applied
 confirmed: true
 supersedes: []
 depends_on: []
 phases: [P3]
-commit: null
+commit: 7d17c89
 ---
 
 # R02 — the caller is confirmed or refused; the pane lookup does not follow /new or /clear
@@ -37,3 +37,7 @@ commit: null
 
 - **R02-Q1 — accept the CLI-only fix, with the panel's tracking of `/new` and `/clear` as a follow-up?** The user's acceptance was conditional on that panel behaviour being fixed; it is not. Recommendation: accept the CLI change and make the panel tracking its own plan with the Pi process-line bug. Costs: after a Pi `/new` an agent must pass `--session`; a command typed by hand from an idle agent pane is refused.
   - Answer: "Accept everything except for the alias one" (confirmed).
+
+## Recorded
+
+Plan gained D27 and deferred item F7, superseding D10's rationale that "the pane lookup stays correct after a Pi `/new`". The code landed with P3 in 7b8029a (`identity.caller_session`).

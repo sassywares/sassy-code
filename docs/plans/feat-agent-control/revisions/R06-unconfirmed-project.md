@@ -3,12 +3,12 @@ artifact: revision
 r: 6
 date: 2027-01-01
 generated_by: sassy-plan@0.19.16
-status: open
+status: applied
 confirmed: true
 supersedes: []
 depends_on: []
 phases: [P3]
-commit: null
+commit: a7fede8
 ---
 
 # R06 — goal and slice commands refuse an unconfirmed caller
@@ -36,3 +36,7 @@ commit: null
 
 - **R06-Q1 — refuse, or keep the silent fallback?** Example given: after a Pi `/new`, an agent in `panel/` runs `goal create`, and the goal lands in a project with no sessions, invisible in the panel. Recommendation: refuse in that case only.
   - Answer: "Accept everything except for the alias one" (confirmed).
+
+## Recorded
+
+Plan gained D31. `cli.default_project` now refuses an unconfirmed caller when no `--project` is given; tests and docs updated. Two rarer cases still fall back to the working directory: an exported id with no transcript, and a pane whose command line matches several ids.

@@ -3,12 +3,12 @@ artifact: revision
 r: 8
 date: 2027-01-01
 generated_by: sassy-plan@0.19.16
-status: open
+status: applied
 confirmed: true
 supersedes: []
 depends_on: []
 phases: [plan]
-commit: null
+commit: 773b77c
 ---
 
 # R08 — stabilise the intermittent tmux background tests
@@ -29,3 +29,7 @@ commit: null
 
 - **R08.1 — scope · plan.** Diagnose and fix the three tests in `tests/test_background.py` that each failed once under load (`test_one_enter_reopens_after_reaped_agent_exits`, `test_n_goal_harness_name_flow_creates_and_files_the_goal`, `test_leaving_row_cancels_reopen`).
   - Superseded: none.
+
+## Recorded
+
+The fixture races behind two of the three tests were fixed in `tests/test_background.py` and recorded in `docs/solutions/tooling/tmux-test-fake-agents.md`. `test_n_goal_harness_name_flow_creates_and_files_the_goal` was not reproduced in about 300 runs; it only gained a fuller failure message.

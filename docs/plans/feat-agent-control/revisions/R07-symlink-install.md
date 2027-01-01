@@ -3,12 +3,12 @@ artifact: revision
 r: 7
 date: 2027-01-01
 generated_by: sassy-plan@0.19.16
-status: open
+status: applied
 confirmed: true
 supersedes: []
 depends_on: []
 phases: [P5]
-commit: null
+commit: a7fede8
 ---
 
 # R07 — install as a real command, not a shell alias
@@ -36,3 +36,7 @@ commit: null
 
 - **R07-Q1 — how to close the alias bypass of the bare-call refusal?** Options: `main` refuses a bare call inside a launched session, or the alias is replaced with a real command. The user declined the first and chose the second, with install and update to be thought about as a follow-up.
   - Answer: "replacing the alias with a real command that would be okay" (confirmed).
+
+## Recorded
+
+Plan gained D32 and deferred item F8, superseding the alias as the documented install. README installs a symlink to `main`; skill, glossary, architecture and the live-checks entry agree. `main` unchanged.

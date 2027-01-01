@@ -3,12 +3,12 @@ artifact: revision
 r: 3
 date: 2027-01-01
 generated_by: sassy-plan@0.19.16
-status: open
+status: applied
 confirmed: true
 supersedes: []
 depends_on: []
 phases: [P2]
-commit: null
+commit: 7d17c89
 ---
 
 # R03 — `list` is a command-line verb only
@@ -29,3 +29,7 @@ commit: null
 
 - **R03.1 — amend · P2.** `list` is not a `:` prompt command; the panel is the list.
   - Superseded: D14 "Full parity: every CLI verb also works in the panel's `:` prompt" (for `list` only).
+
+## Recorded
+
+Plan gained D28, an exception to D14's "every CLI verb also works in the panel's `:` prompt" for `list`. No code change.

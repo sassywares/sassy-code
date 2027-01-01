@@ -3,12 +3,12 @@ artifact: revision
 r: 4
 date: 2027-01-01
 generated_by: sassy-plan@0.19.16
-status: open
+status: applied
 confirmed: true
 supersedes: []
 depends_on: []
 phases: [P5]
-commit: null
+commit: 7d17c89
 ---
 
 # R04 — no one-line instruction for a Pi project with its own append file
@@ -36,3 +36,7 @@ commit: null
 
 - **R04-Q1 — accept the exception?** Drawbacks given: unprompted mirroring is less reliable in such projects since it rests on the skill description alone; in an untrusted project Pi loads the global file and the instruction is still dropped; no such file exists on the user's machine today. Recommendation: accept.
   - Answer: "Accept everything except for the alias one" (confirmed).
+
+## Recorded
+
+Plan gained D29, an exception to D18's one-line instruction. The code landed with P5 in d3dacf4 (`panes._appended_prompts`).

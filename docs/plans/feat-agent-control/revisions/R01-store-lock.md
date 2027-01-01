@@ -3,12 +3,12 @@ artifact: revision
 r: 1
 date: 2027-01-01
 generated_by: sassy-plan@0.19.16
-status: open
+status: applied
 confirmed: true
 supersedes: []
 depends_on: []
 phases: [P2]
-commit: null
+commit: 7d17c89
 ---
 
 # R01 — store writes hold a lock; D6 was wrong
@@ -35,3 +35,7 @@ commit: null
 ## Interview
 
 Already implemented in the P2 phase commit; this records the correction. The user asked whether writes are now safe and was told yes for `goals.json` and `sessions.json`, with the transcript title append for `session rename` not covered by the lock; then accepted.
+
+## Recorded
+
+Plan gained D26, superseding D6's "Concurrent writers are safe as-is". The lock itself landed with P2 in a77d215 (`state.mutate_store`).

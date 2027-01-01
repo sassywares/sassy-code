@@ -3,12 +3,12 @@ artifact: revision
 r: 5
 date: 2027-01-01
 generated_by: sassy-plan@0.19.16
-status: open
+status: applied
 confirmed: true
 supersedes: []
 depends_on: []
 phases: [P3]
-commit: null
+commit: 7d17c89
 ---
 
 # R05 — a move into an inherited goal says moved
@@ -29,3 +29,7 @@ commit: null
 
 - **R05.1 — gap · P3.** Moving a session into a goal it only inherits writes explicit membership and reports `moved`.
   - Superseded: D16 "a move to where the session already is" says `no change` (for inherited membership only).
+
+## Recorded
+
+Plan gained D30, an exception to D16's `no change` for a move, for inherited membership. No code change.

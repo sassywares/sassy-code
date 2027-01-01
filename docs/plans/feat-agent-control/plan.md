@@ -237,11 +237,11 @@ Status values: `Pending` | `In progress` | `Blocked` | `Done` | `Withdrawn — R
 
 | R | Date | Class | Target | Summary | Status |
 |---|------|-------|--------|---------|--------|
-| R01 | 2027-01-01 | gap | P2 | Store lock; D6 corrected | open |
-| R02 | 2027-01-01 | mixed | P3 | Caller confirmed or refused; panel tracking deferred | open |
-| R03 | 2027-01-01 | amend | P2 | `list` is CLI-only | open |
-| R04 | 2027-01-01 | amend | P5 | No instruction for a Pi project append file | open |
-| R05 | 2027-01-01 | gap | P3 | Inherited move says `moved` | open |
-| R06 | 2027-01-01 | amend | P3 | Goal commands refuse an unconfirmed caller | open |
-| R07 | 2027-01-01 | amend | P5 | Symlink install replaces the alias | open |
-| R08 | 2027-01-01 | scope | plan | Stabilise the tmux background tests | open |
+| R01 | 2027-01-01 | gap | P2 | Store lock; D6 corrected | applied |
+| R02 | 2027-01-01 | mixed | P3 | Caller confirmed or refused; panel tracking deferred | applied |
+| R03 | 2027-01-01 | amend | P2 | `list` is CLI-only | applied |
+| R04 | 2027-01-01 | amend | P5 | No instruction for a Pi project append file | applied |
+| R05 | 2027-01-01 | gap | P3 | Inherited move says `moved` | applied |
+| R06 | 2027-01-01 | amend | P3 | Goal commands refuse an unconfirmed caller | applied |
+| R07 | 2027-01-01 | amend | P5 | Symlink install replaces the alias | applied |
+| R08 | 2027-01-01 | scope | plan | Stabilise the tmux background tests | applied |
