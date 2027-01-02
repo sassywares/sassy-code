@@ -3,7 +3,7 @@ title: sassy-code's two-pane layout cannot be a pure extension; `switchSession` 
 category: pi-extension
 tags: [pi-extension, tmux, session-manager, architecture]
 created: 2026-10-17
-updated: 2026-10-17
+updated: 2027-01-02
 ---
 
 ## Context
@@ -40,10 +40,11 @@ So there are two viable designs:
   the list with `ctx.ui.custom()` and drives the right pane through tmux. This
   keeps the two-pane feel but makes the panel a full Pi process.
 
-`SessionInfo` does **not** carry `stopReason` or `isError`, so the `error` base
-and the finished-turn test (`pending_turn()`) still require reading a file's
-tail, and telling in progress from needs input still requires a process-table
-or tmux check. Neither `listAll` nor `switchSession` provides those.
+`SessionInfo` does **not** carry the assistant's `stopReason`, so the `error`
+base and the finished-turn test (`pending_turn()`) still require reading a
+file's tail. A tool result's `isError` does not signal a failed turn. Telling
+in progress from needs input still requires a process-table or tmux check.
+Neither `listAll` nor `switchSession` provides those.
 
 ## Applicability
 

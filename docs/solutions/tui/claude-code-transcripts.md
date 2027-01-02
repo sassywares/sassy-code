@@ -3,7 +3,7 @@ title: Merge Claude Code transcripts into the Pi session list behind a harness f
 category: tui
 tags: [claude-code, pi, harness, session-store, transcripts, parsing]
 created: 2026-10-25
-updated: 2026-11-10
+updated: 2027-01-02
 ---
 
 ## Problem
@@ -70,10 +70,18 @@ starting `pi` on a Claude-only machine.
 
 Status is built in two steps. `_infer_status` is the file-only base: `error`
 for a Pi assistant `stopReason=error` or a Claude Code API failure, else `idle`.
-A failed tool result is input to the agent, not a failed turn. Setting
-`last_error` on it would mask `pending_turn()` while the agent retries.
-`session_status()` then merges the live process,
-the done mark, and in-memory attention with precedence
+The old Pi parser copied `toolResult.isError` to `last_error`. That flag means
+one tool call failed, not that the turn ended: the result goes back to the
+assistant, which can retry or take another path. Since `session_status()`
+checks `last_error` before `pending_turn()`, a live session looked failed while
+it was still working. Fix the parser, not the precedence: `parse_pi_session()`
+sets `last_error` only when the latest message is an assistant with
+`stopReason: "error"`. `"aborted"` ends the turn for reaping but is not an
+error; Claude's assistant API-error markers still count as errors even when
+`stop_reason` looks normal.
+
+`session_status()` merges the live process, the done mark, and in-memory
+attention with precedence
 `done > error > in progress > needs input > idle`: a live session is in
 progress while `pending_turn()` sees an unfinished turn or `Session.busy` is set
 with no unanswered question, needs input otherwise, and a session with no live
@@ -114,6 +122,10 @@ process, done mark and attention on every refresh.
   path. A shell command or another script merely mentioning it is not the agent.
 
 ## Prevention
+
+`tests/test_status.py` checks that a failed tool result leaves a live turn in
+progress and ineligible for reaping, an aborted Pi turn ends without an error,
+and a new turn clears a Pi assistant error or Claude API error.
 
 `tests/test_claude_sessions.py` covers titles, launch cwd, background tasks, and
 display width. `tests/test_sessions.py::ClaudeParseTests` covers identity/preview/completion,

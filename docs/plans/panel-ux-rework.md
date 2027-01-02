@@ -31,6 +31,11 @@ The panel stays stdlib-only, one line per row, and narrow.
 
 **Statuses**
 
+> D5 and P2-Q4 record the original error rule. The [current rule](../architecture.md#data-flow)
+> counts a Pi assistant `stopReason=error` or a Claude Code API failure, not
+> a failed tool call or a cancelled Pi turn. A manual done mark now outranks
+> an error (superseding D9 and P2-Q6).
+
 - D4: Five states: in progress, needs input, idle, error, done. (user-directed)
 - D5: Detection stays file + process only, no harness sidecar: in progress =
   live agent process and an unresolved turn; needs input = live and the turn is
@@ -239,7 +244,7 @@ revives; restart keeps done marks and clears attention.
 | P2-Q1 | Send a message to a live session: it shows `●` green while working, then `◐` yellow when the turn finishes. | Manual | Done | User ran the QA pass and confirmed pass. |
 | P2-Q2 | Switch away from a working session and let it finish: within a refresh it shows `◐`; present it, then switch away again and let it finish: it is flagged again. | Manual | Done | Failed on the user's first run: a Claude session that finished its turn while a background run outlived it stayed `●`. Root-caused against a live Claude 2.1.330 session (spawned probe) and narrowed `pending_turn()` to the turn only; background bookkeeping stays in `is_complete()`. User re-tested: pass. |
 | P2-Q3 | A session whose last entry is a tool result from hours ago shows `·`, not yellow. | Manual | Done | User ran the QA pass and confirmed pass. |
-| P2-Q4 | Make a tool fail: the session shows `✗` red; send a new message and let it succeed: the error clears. | Manual | Done | User ran the QA pass and confirmed pass. |
+| P2-Q4 | **Superseded (see D5 note).** Make a tool fail: the session shows `✗` red; send a new message and let it succeed: the error clears. | Manual | Done | User ran the QA pass and confirmed pass. |
 | P2-Q5 | Press `x` on a session: it shows `✓`, dims, and sinks below active items; `x` again revives it; a new turn also revives it. | Manual | Done | User ran the QA pass and confirmed pass. |
 | P2-Q6 | Archive a session, then make it fail: it shows `✗`, not `✓`. | Manual | Done | User ran the QA pass and confirmed pass. |
 | P2-Q7 | The green in-progress `●` and the yellow `◐` are clearly different on this terminal; idle is blue `·`, error red `✗`. | Manual | Done | User ran the QA pass and confirmed pass. |
