@@ -68,13 +68,16 @@ then the project's newest session's harness, then
 `SASSY_CODE_NEW_HARNESS`, then whichever harness is installed. This avoids
 starting `pi` on a Claude-only machine.
 
-Status is built in two steps. `_infer_status` is the file-only base: tool and
-API errors win, else `idle`. `session_status()` then merges the live process,
+Status is built in two steps. `_infer_status` is the file-only base: `error`
+for a Pi assistant `stopReason=error` or a Claude Code API failure, else `idle`.
+A failed tool result is input to the agent, not a failed turn. Setting
+`last_error` on it would mask `pending_turn()` while the agent retries.
+`session_status()` then merges the live process,
 the done mark, and in-memory attention with precedence
 `done > error > in progress > needs input > idle`: a live session is in
 progress while `pending_turn()` sees an unfinished turn or `Session.busy` is set
 with no unanswered question, needs input otherwise, and a session with no live
-process is idle unless it carries attention or a done mark. Claude's
+process is idle unless it carries an error, attention or a done mark. Claude's
 `end_turn` / `stop_sequence` / `max_tokens` / `refusal` were added to
 `TERMINAL_STOP_REASONS` so hidden panes are reaped on the same grace period as
 Pi's `stop` / `error` / `aborted`.

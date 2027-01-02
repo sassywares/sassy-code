@@ -202,8 +202,6 @@ def parse_pi_session(path: str) -> Session | None:
         harness="pi",
     )
 
-    last_role = None
-    last_is_error = False
     for line in lines[1:]:
         o = _load(line)
         if not o:
@@ -219,7 +217,6 @@ def parse_pi_session(path: str) -> Session | None:
             if role not in ("user", "assistant", "toolResult", "custom"):
                 continue
             s.messages += 1
-            last_role, last_is_error = role, False
             s.last_role = role
             if role == "user":
                 txt = text_of(m.get("content")).strip()
@@ -229,13 +226,8 @@ def parse_pi_session(path: str) -> Session | None:
                         s.preview = clean_preview(txt)
             elif role == "assistant":
                 s.last_stop_reason = m.get("stopReason")
-                if s.last_stop_reason in ("error", "aborted"):
-                    last_is_error = True
-            elif role == "toolResult":
-                if m.get("isError"):
-                    last_is_error = True
 
-    s.last_error = last_is_error
+    s.last_error = s.last_role == "assistant" and s.last_stop_reason == "error"
     s.status = _infer_status(s)
     return s
 

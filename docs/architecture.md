@@ -253,8 +253,15 @@ the reverse; `boxes` and `help` call `keymap` for their rendered rows);
 
 Status precedence is `done > error > in progress > needs input > idle`. `done`
 is the `x` mark in `sessions.json` and outranks every other status, so an
-errored session the user has filed away stays filed away; `error` is a failed
-last entry; `in progress` is a live process with an unresolved turn
+errored session the user has filed away stays filed away. The parsers set
+`last_error` only when the latest turn message is a Pi assistant stop with
+`stopReason=error` or a Claude Code assistant API failure (`isApiErrorMessage`
+or `error`). A new prompt clears the failure. Pi's `aborted` ends the turn
+without a failure. A failed tool result alone is not a session error.
+`pending_turn()` treats a tool result as pending unless Claude Code has an
+unanswered `AskUserQuestion`.
+
+`in progress` is a live process with an unresolved turn
 (`pending_turn()` reads only the turn) or a Claude Code session with work still
 running (`busy`) and no unanswered `AskUserQuestion`; `needs input` is any other
 live process (its turn is terminal or has not started, or a Claude

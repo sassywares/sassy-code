@@ -83,6 +83,94 @@ class StatusTests(unittest.TestCase):
             panel.session_status(s, False, False, False), "idle"
         )
 
+    def test_failed_tool_result_keeps_the_turn_pending_until_completion(self):
+        completions = {
+            "pi": {"type": "message", "message": {
+                "role": "assistant", "stopReason": "stop"}},
+            "claude": {"type": "assistant", "message": {
+                "role": "assistant", "stop_reason": "end_turn"}},
+        }
+        transcripts = {
+            "pi": [
+                {"type": "session", "id": "s", "cwd": "/p"},
+                {"type": "message", "message": {
+                    "role": "assistant", "stopReason": "toolUse"}},
+                {"type": "message", "message": {
+                    "role": "toolResult", "isError": True}},
+            ],
+            "claude": [
+                {"type": "assistant", "sessionId": "s", "cwd": "/p", "message": {
+                    "role": "assistant", "stop_reason": "tool_use"}},
+                {"type": "user", "message": {
+                    "role": "user", "content": [{"type": "tool_result", "is_error": True}]}},
+            ],
+        }
+        for harness, lines in transcripts.items():
+            with self.subTest(harness=harness), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "s.jsonl"
+                path.write_text("".join(json.dumps(o) + "\n" for o in lines))
+                s = panel.read_session(str(path), harness)
+                self.assertTrue(panel.pending_turn(s))
+                self.assertFalse(s.is_complete())
+                self.assertEqual(panel.session_status(s, True, False, False), "in_progress")
+                self.assertFalse(s.last_error)
+                self.assertEqual(s.status, "idle")
+                self.assertEqual(panel.session_status(s, False, False, False), "idle")
+
+                with path.open("a") as f:
+                    f.write(json.dumps(completions[harness]) + "\n")
+                s = panel.read_session(str(path), harness)
+                self.assertFalse(panel.pending_turn(s))
+                self.assertTrue(s.is_complete())
+                self.assertFalse(s.last_error)
+                self.assertEqual(panel.session_status(s, True, False, False), "needs_input")
+                self.assertEqual(panel.session_status(s, False, False, False), "idle")
+
+    def test_pi_abort_ends_the_turn_without_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "s.jsonl"
+            write_pi(path, "s", role="assistant", stop="aborted")
+            s = panel.read_session(str(path), "pi")
+            self.assertTrue(s.is_complete())
+            self.assertFalse(s.last_error)
+            self.assertEqual(panel.session_status(s, True, False, False), "needs_input")
+
+    def test_pi_terminal_error_clears_on_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "s.jsonl"
+            write_pi(path, "s", role="assistant", stop="error")
+            s = panel.read_session(str(path), "pi")
+            self.assertTrue(s.is_complete())
+            self.assertEqual(panel.session_status(s, True, False, False), "error")
+            with path.open("a") as f:
+                f.write(json.dumps({"type": "message", "message": {
+                    "role": "user", "content": "retry"}}) + "\n")
+            s = panel.read_session(str(path), "pi")
+            self.assertFalse(s.last_error)
+            self.assertEqual(panel.session_status(s, True, False, False), "in_progress")
+
+    def test_claude_api_error_clears_on_retry(self):
+        for marker in ({"isApiErrorMessage": True}, {"error": "rate_limit"}):
+            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "s.jsonl"
+                failure = {
+                    "type": "assistant", "sessionId": "s", "cwd": "/p",
+                    "message": {"role": "assistant", "stop_reason": None},
+                    **marker,
+                }
+                path.write_text(json.dumps(failure) + "\n")
+                s = panel.read_session(str(path), "claude")
+                self.assertTrue(s.is_complete())
+                self.assertTrue(s.last_error)
+                self.assertEqual(panel.session_status(s, True, False, False), "error")
+
+                with path.open("a") as f:
+                    f.write(json.dumps({"type": "user", "message": {
+                        "role": "user", "content": "retry"}}) + "\n")
+                s = panel.read_session(str(path), "claude")
+                self.assertFalse(s.last_error)
+                self.assertEqual(panel.session_status(s, True, False, False), "in_progress")
+
     def test_presenting_clears_attention_without_backfill(self):
         # A6: presenting clears the mark, and the same file read must not
         # recreate it -- that would leave the row sticky yellow.

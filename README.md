@@ -634,6 +634,11 @@ rendered in the viewer's local zone):
 | error | `✗` red |
 | done | `✓` dim, title too |
 
+`✗` means the agent stopped with an error (Pi's `error` stop reason or a
+Claude Code API error). A failed tool call alone is not a session error.
+If Claude Code is waiting for you to answer a question, the live session
+shows `needs input`. Cancelling a Pi turn ends it without an error.
+
 How each status is inferred, and the precedence between them, is in
 [`docs/architecture.md`](docs/architecture.md#data-flow). A Claude Code session
 stays in progress while its background agents, tests or builds run, even after
