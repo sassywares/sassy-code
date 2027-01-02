@@ -3,12 +3,12 @@ artifact: revision
 r: 1
 date: 2027-01-02
 generated_by: sassy-plan@0.19.16
-status: open
+status: applied
 confirmed: true
 supersedes: []
 depends_on: []
 phases: [P1]
-commit: null
+commit: 1006cf5c791e7928436c40780f3e20424b681cc0
 ---
 
 # R01 — Collapse completed branches
@@ -29,3 +29,13 @@ commit: null
 
 - **R01-Q1 — Confirm the all-done exception and manual opening behavior.** Recommend auto-collapse only for nonempty branches where every descendant is explicitly done, not merely idle. Keep it derived: when work returns, normal adaptive rules apply; explicit manual collapse still wins. Opening an auto-collapsed heading should reveal the first batch directly, not just a more row. This saves a click but makes an exception to D17 for automatic folds; returning to the adaptive base folds the all-done branch again. Alternative: open to the more row first, preserving the extra step.
   - Answer: “1” — user confirmed the amendment and chose “Show the first batch immediately” over opening to just the more row.
+
+## Recorded
+
+R01.1 applied in `1006cf5c791e7928436c40780f3e20424b681cc0`. D21 adds an exception to two decisions:
+
+> D10: Keep project headings visible even when they have no adaptive items, with a more action when items are hidden (user-approved, over hiding the project).
+
+> D17: Collapsing and reopening a container resets its tier to adaptive, preserving existing base-tier behavior (user-approved, over restoring the prior expanded level).
+
+At adaptive, a visible project, goal or slice with nonempty, entirely done contents folds to its heading. Opening it shows the first batch immediately. Returning to adaptive folds it again. This does not persist a manual collapse or hide matching filter results. The commit updates row generation, rendering, controls, documentation and regression tests across all three levels.

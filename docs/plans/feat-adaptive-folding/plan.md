@@ -79,4 +79,4 @@ Replace the fixed-count first tier with an adaptive view of active sessions and 
 
 | R | Date | Class | Target | Summary | Status |
 |---|------|-------|--------|---------|--------|
-| R01 | 2027-01-02 | amend | P1 | Collapse all-done branches and open directly to the first batch | open |
+| R01 | 2027-01-02 | amend | P1 | Collapse all-done branches and open directly to the first batch | applied |
