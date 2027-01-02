@@ -233,9 +233,11 @@ the reverse; `boxes` and `help` call `keymap` for their rendered rows);
    bookkeeping), cached by path, mtime and size because Claude transcripts are
    large and the refresh runs every two seconds. Timestamps are UTC epochs,
    rendered only at draw time. A rename appends one native title line with
-   `parsers.write_title`; the line type and field come from
-   `core.HARNESS[harness]["title"]`, so the writer has no harness branch. The
-   append is metadata, not a message, so a live or mid-turn session may be
+   `parsers.write_title`; the line type, field and whether it extends an entry
+   tree come from `core.HARNESS[harness]["title"]`. Pi title entries link to
+   the last persisted transcript entry, with guarded publication against
+   concurrent or incomplete writes; Claude titles remain plain metadata
+   appends. A title is not a message, so a live or mid-turn session may be
    renamed; the size change invalidates the parse cache and the next refresh
    reads the new title. There is no local title copy.
 2. `procs.process_table()` and `panes` resolve live panes;

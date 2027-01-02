@@ -204,9 +204,12 @@ trash; it only needs the writer, the command and the hint.
 
 **Work (vertical):**
 - **Harness data:** extend `core.HARNESS` (or an adjacent title map) with the
-  native line type and field for Pi and Claude, so no `if harness ==` branch is
-  added. Pi writes `{"type": "session_info", "name": <title>}`; Claude writes
-  `{"type": "custom-title", "customTitle": <title>}`.
+  native line type and field for Pi and Claude, plus Pi's tree-entry behavior,
+  so the writer remains data-driven. Pi writes a linked
+  `{"type": "session_info", "id", "parentId", "timestamp", "name"}` entry;
+  Claude writes `{"type": "custom-title", "customTitle": <title>}`. The Pi
+  append guards against concurrent and incomplete writes (see
+  `docs/solutions/tui/pi-session-rename-preserves-context.md`).
 - **Writer:** append one JSON line with a trailing newline, adding a leading
   newline only if the file does not end with one; refuse a missing or unreadable
   transcript; refuse an empty or whitespace-only title; allow a live or

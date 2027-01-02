@@ -610,7 +610,7 @@ JSONL:
 - first line: `{"type":"session", "id", "cwd", "timestamp", ...}`
   (`parentSession` points at the file this session was handed off, forked, or
   cloned from)
-- `{"type":"session_info", "id", "parentId", "timestamp", "name"}` — set by `/name` or a session rename
+- `{"type":"session_info", "id", "parentId", "timestamp", "name"}` — set by `/name`; a panel rename links its title entry to the last persisted transcript entry
 - `{"type":"message", "message": {"role", "content", "stopReason", ...}}`
 
 **Claude Code** — `~/.claude/projects/<encoded-cwd>/<uuid>.jsonl` (honours
