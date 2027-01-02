@@ -49,7 +49,7 @@ Replace the fixed-count first tier with an adaptive view of active sessions and 
 
 | Phase | Goal | Status |
 |-------|------|--------|
-| P1 | Adaptive panel | In progress |
+| P1 | Adaptive panel | Done |
 
 ## Phases
 
@@ -73,7 +73,7 @@ Replace the fixed-count first tier with an adaptive view of active sessions and 
 
 | ID | Check | Mode | Status | Notes |
 |----|-------|------|--------|-------|
-| P1-Q1 | In the panel, exercise active and inactive work, both action controls, tier changes, and narrow width; confirm the interaction and fit match the decisions. | Manual | Pending | |
+| P1-Q1 | In the panel, exercise active and inactive work, both action controls, tier changes, and narrow width; confirm the interaction and fit match the decisions. | Manual | Done | User approved code and manual QA after R01: “everything approved, ship this”. |
 
 ## Revisions
 
