@@ -34,8 +34,15 @@ items directly inside the container. Each step reveals more of those items in
 the usual recency order, without charging adaptive items against the limit:
 5, 15, 35… per project (loose sessions and goals), 3, 9, 21… per goal (direct
 sessions and slices) or slice (sessions). Refresh updates membership without
-changing your tier. Tiers are in memory only; reopening a collapsed container
-or starting a fresh panel returns to adaptive.
+changing your tier. Tiers are in memory only; a fresh panel starts at adaptive.
+
+At adaptive, a nonempty project, goal or slice with **every descendant marked
+done** collapses to its heading instead of showing a lone `N more` row. An
+idle session or an open goal or slice inside it prevents this. Expand the
+heading with Enter, `]` or a click to see the first batch immediately (5 for a
+project, 3 for a goal or slice). Return to adaptive to collapse it again.
+This automatic collapse clears when work returns; a manual collapse stays
+in place. Other headings expand at adaptive.
 
 ## Table of contents
 

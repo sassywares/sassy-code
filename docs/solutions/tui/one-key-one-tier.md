@@ -33,9 +33,13 @@ opposite gap: its activation always ran "reveal", even when its own label said
 press, on any row that owns a container:
 
 - `show` (`]`/`l`/`→`): expand a collapsed container at the base tier (dropping
-  any stored level); otherwise `tier_reveal()`.
+  any stored level); otherwise `tier_reveal()`. The exception is a nonempty
+  heading with all descendants done: expanding by key or click goes straight
+  to level 1, since level 0 would immediately collapse it again.
 - `hide` (`[`/`h`/`←`): at a raised tier `tier_hide()`; at the base tier there
-  is no tier left to hide, so collapse the container.
+  is no tier left to hide, so collapse the container. An automatically
+  collapsed heading is already collapsed; do not turn it into a manual
+  collapse that would hide returning work.
 - `toggle` (Enter/click): flip a container. On a tier row arrows choose
   instead of stepping. Enter activates the highlighted label and a click
   activates the label under the pointer (`more_click_action()` uses the

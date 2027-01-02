@@ -657,6 +657,92 @@ class TierKeyTests(LoopCase):
                     self.assertEqual(app.expanded, {})
                     self.assertEqual(panel.row_key(app.rows[app.cursor]), heading)
 
+    def test_done_contents_open_to_first_batch_then_return_to_heading(self):
+        for level, batch in (("project", 5), ("goal", 3), ("slice", 3)):
+            for key in (10, ord("]"), ord("l"), curses.KEY_RIGHT):
+                with self.subTest(level=level, key=key):
+                    groups, heading, tier, index = self.level_case(level)
+                    for s in groups[0].sessions:
+                        s.status = "done"
+                    base = self.rows(groups)
+                    self.assertEqual(panel.row_key(base[-1]), heading)
+                    lines = panel.build_lines(base, 40, set(), "")[0]
+                    self.assertTrue(lines[-1][0].lstrip().startswith("▸"))
+                    with mock.patch.object(panel.actions, "toggle_goal") as toggle:
+                        snaps = self.keys(
+                            groups, [ord("j")] * index
+                            + [ord("["), key, ord("G"), 10],
+                        )
+                        toggle.assert_not_called()
+                    self.assertEqual(snaps[-4], (index, set(), {}))
+                    self.assertEqual(snaps[-3], (index, set(), {tier: 1}))
+                    self.assertEqual(snaps[-1], (index, set(), {}))
+                    rows = self.rows(groups, snaps[-3][2])
+                    lines = panel.build_lines(rows, 40, set(), "")[0]
+                    self.assertTrue(lines[index][0].lstrip().startswith("▾"))
+                    self.assertEqual(sum(k == "session" for k, _, _ in rows), batch)
+                    self.assertEqual(panel.tier_actions(rows[-1]), ("hide", "show"))
+                    self.assertEqual(panel.more_hidden(rows[-1]),
+                                     len(groups[0].sessions) - batch)
+
+    def test_done_contents_refresh_filter_and_manual_collapse(self):
+        for level in ("project", "goal", "slice"):
+            with self.subTest(level=level):
+                groups, heading, tier, index = self.level_case(level)
+                for s in groups[0].sessions:
+                    s.status = "done"
+                app = panel.main.App(mock.Mock(), "%1")
+                app.groups = groups
+                app.selected = heading
+                with mock.patch.object(panel.view, "draw",
+                                       side_effect=lambda *a: (a[3], a[4])), \
+                        mock.patch.object(panel.status, "load_groups", return_value=groups), \
+                        mock.patch.object(panel.panes, "refresh_hidden", return_value=([], "")):
+                    app.draw()
+                    app.flt = "pi"
+                    app.draw()
+                    self.assertEqual(sum(k == "session" for k, _, _ in app.rows),
+                                     len(groups[0].sessions))
+                    app.dispatch_key(ord("]"), {})
+                    app.flt = ""
+                    app.draw()
+                    self.assertEqual(app.expanded, {})
+                    self.assertEqual(len(app.rows), index + 1)
+                    s = groups[0].sessions[0]
+                    s.status = "needs_input"
+                    app.refresh()
+                    app.draw()
+                    self.assertIn(("session", groups[0], s), app.rows)
+                    app.dispatch_key(ord("j"), {})
+                    app.draw()
+                    self.assertEqual(app.rows[app.cursor][2], s)
+                    s.status = "done"
+                    app.refresh()
+                    app.draw()
+                    self.assertEqual(panel.row_key(app.rows[app.cursor]), heading)
+                    app.dispatch_key(10, {})
+                    app.draw()
+                    s.status = "error"
+                    app.refresh()
+                    app.draw()
+                    self.assertEqual(app.expanded, {tier: 1})
+                    self.assertIn(("session", groups[0], s), app.rows)
+                    app.dispatch_key(10, {})  # explicit collapse
+                    app.draw()
+                    self.assertEqual(app.expanded, {})
+                    self.assertEqual(len(app.rows), index + 1)
+                    s.status = "done"
+                    app.draw()
+                    s.status = "in_progress"
+                    app.draw()
+                    self.assertEqual(len(app.rows), index + 1)
+                    s.status = "done"
+                    app.draw()
+                    app.dispatch_key(ord("]"), {})
+                    app.draw()
+                    self.assertEqual(app.expanded, {tier: 1})
+                    self.assertIn(("session", groups[0], s), app.rows)
+
     def test_show_less_activation_hides_one_tier_at_each_level(self):
         for level in ("project", "goal", "slice"):
             with self.subTest(level=level):

@@ -315,6 +315,30 @@ def plan_goal(
     return GoalPlan(goal, full, sessions, children, active)
 
 
+def auto_collapsed(
+    g: Group,
+    goal: Goal | None,
+    flt: str,
+    expanded: dict[str, int],
+    children: dict[str, list[Goal]] | None = None,
+    members: list[Session] | None = None,
+) -> bool:
+    """Only the descendants must be done, not the heading itself."""
+    if flt or tier_level(expanded, goal.id if goal else g.cwd):
+        return False
+    if goal is None:
+        nodes, members = g.goals, g.sessions
+    else:
+        nodes = _goals.goal_subtree_goals(g, goal, children)[1:]
+        if members is None:
+            members = _goals.goal_subtree_members(g, goal, children)
+    return (
+        bool(nodes or members)
+        and all(node.done for node in nodes)
+        and all(s.done for s in members)
+    )
+
+
 def rows_for(
     groups: list[Group],
     flt: str,
@@ -366,7 +390,9 @@ def rows_for(
             continue
         yield ("group", g, None)
         # A filter always expands groups so matches stay visible.
-        if g.cwd in collapsed and not flt:
+        if group_collapsed(g, collapsed, flt) or auto_collapsed(
+            g, None, flt, expanded
+        ):
             continue
         top = [(s.last_ts, "session", s, None) for s in loose]
         top += [
@@ -381,8 +407,6 @@ def rows_for(
                 yield ("session", g, item)
                 continue
             yield ("goal", g, item)
-            if goal_collapsed(item, flt):
-                continue
             yield from goal_child_rows(
                 g, plan, expanded, flt, core.GOAL_SESSION_LIMIT, "goal_more",
                 children,
@@ -434,7 +458,12 @@ def goal_child_rows(
     more_kind: str,
     children: dict[str, list[Goal]] | None = None,
 ) -> list[tuple]:
-    """Rows under one expanded goal or slice, in its own tier (D15)."""
+    """Rows under one goal or slice, in its own tier (D15)."""
+    if goal_collapsed(plan.goal, flt) or auto_collapsed(
+        g, plan.goal, flt, expanded, children,
+        plan.sessions if not plan.children else None,
+    ):
+        return []
     entries = child_entries(
         g,
         plan.sessions,
@@ -450,8 +479,6 @@ def goal_child_rows(
             out.append(("session", g, item))
             continue
         out.append(("slice", g, item))
-        if goal_collapsed(item, flt):
-            continue
         out.extend(
             goal_child_rows(
                 g, child, expanded, flt, core.SLICE_SESSION_LIMIT, "slice_more",

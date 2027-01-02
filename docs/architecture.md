@@ -291,8 +291,17 @@ together (`SESSION_LIMIT`: 0, 5, 15, 35…); goals count sessions and slices
 together (`GOAL_SESSION_LIMIT`: 0, 3, 9, 21…); slices count sessions
 (`SLICE_SESSION_LIMIT`: 0, 3, 9, 21…). `App.expanded` stores positive levels
 by project cwd or node id, in memory only. Activity changes do not reset them.
-`]` reveals one tier or reopens at adaptive; `[` hides one or collapses at
-adaptive. Filters expand matches, skip tiers and disable tier stepping.
+Filters expand matches, skip tiers and disable tier stepping.
+
+At adaptive, `rows.auto_collapsed()` hides the children and tier row of a
+nonempty project, goal or slice when **all descendants** are done. The
+heading's own done mark is irrelevant. An idle session or an open slice
+even under a done goal prevents this. No collapse flag changes; activity
+restores normal adaptive visibility unless the user explicitly collapsed it.
+`]` reveals one tier or expands a collapsed heading; `[` hides one or collapses
+at adaptive. Expansion normally returns to adaptive, except that expanding
+a heading with all contents done goes straight to level 1. Returning to
+level 0 collapses it again, leaving the heading selected.
 A reveal from a heading or session lands on the first new row by identity:
 it can sort ahead of an adaptive item.
 

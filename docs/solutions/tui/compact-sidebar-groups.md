@@ -41,12 +41,20 @@ between groups.
   manual done mark still wins over an error. An open slice alone never makes
   its done parent visible.
 - A `more` row carries `(hidden, can_hide)` (goal and slice rows prefix their
-  node). It appears when something is hidden or the level is above zero.
+  node). In an expanded container it appears when something is hidden or
+  the level is above zero.
   The first action is `show less` above zero, then `N more` if any are hidden.
+- A lone count under a heading wastes a line when everything inside is done.
+  `auto_collapsed()` checks all descendant nodes and sessions at adaptive,
+  not just visible children: an idle session or open slice deep in a done
+  branch still needs a way in. Empty containers stay as they were. Derive
+  this on each draw rather than setting a collapse flag, so activity can
+  bring the branch back.
 - `[` and `]` are the universal pair and move exactly one level per press in
   both directions, on the container row, its `more` row, or a session row
   (which acts on its container): `]` expands a collapsed container at the base
-  tier, then reveals one tier per press; `[` hides one tier above the base,
+  tier (first batch for all-done contents), then reveals one tier per
+  press; `[` hides one tier above the base,
   then collapses the container at the base tier. `h`/`l` are aliases.
   Arrows work the same except on tier rows, where they choose the action
   that Enter activates. Clicking a label activates that action directly.

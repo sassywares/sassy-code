@@ -32,6 +32,8 @@ Replace the fixed-count first tier with an adaptive view of active sessions and 
 - D19: Verify adaptive rules, counts, keyboard selection and mouse hit targets with automated tests, plus a manual panel check for interaction and fit (user-approved).
 - D20: Keep tiers in memory only; a fresh panel starts at adaptive (user-approved, over persisting expanded tiers).
 
+- D21 (R01, exception to D10 and D17): At the adaptive base, automatically collapse a visible project, goal or slice with nonempty, entirely done contents to its heading instead of showing a lone more row. Every descendant must be marked done; idle is not done. Opening it immediately shows the first batch. Returning to the base folds it again. This is derived, not a manual collapse: when work returns, normal adaptive rules apply. Explicit manual collapse still wins and filters still show matches.
+
 ## Constraints
 - Preserve existing project headings, explicit collapse behavior, filtering, recency ordering, status precedence and tier shortcuts outside the action row.
 - Preserve in-progress visibility and container rollup invariants; never override a manual collapse.
@@ -72,3 +74,9 @@ Replace the fixed-count first tier with an adaptive view of active sessions and 
 | ID | Check | Mode | Status | Notes |
 |----|-------|------|--------|-------|
 | P1-Q1 | In the panel, exercise active and inactive work, both action controls, tier changes, and narrow width; confirm the interaction and fit match the decisions. | Manual | Pending | |
+
+## Revisions
+
+| R | Date | Class | Target | Summary | Status |
+|---|------|-------|--------|---------|--------|
+| R01 | 2027-01-02 | amend | P1 | Collapse all-done branches and open directly to the first batch | open |

@@ -358,22 +358,24 @@ class App:
             action = (
                 self.tier_focus[1] if self.tier_focus else _rows.tier_actions(row)[0]
             )
-        if action == "toggle":
+        automatic = _rows.auto_collapsed(g, container, self.flt, self.expanded)
+        if folded or automatic:
+            if action == "hide":
+                return None  # already collapsed
             if folded:
-                self.expanded.pop(key, None)  # expanding always shows the base
-            set_fold(not folded)
+                self.expanded.pop(key, None)
+                set_fold(False)
+            if automatic:
+                _rows.tier_up(self.expanded, key)
+            return container_row
+        if action == "toggle":
+            set_fold(True)
             return container_row
         if action == "show":
-            if folded:
-                self.expanded.pop(key, None)  # expanding shows the base tier
-                set_fold(False)
-                return container_row
             return _rows.tier_reveal(
                 self.rows, self.groups, self.flt, self.collapsed,
                 self.expanded, key, _rows.row_key(row) if on_more else container_row,
             )
-        if folded:
-            return None  # already collapsed
         if _rows.tier_level(self.expanded, key) > 0:
             return _rows.tier_hide(
                 self.groups, self.flt, self.collapsed, self.expanded, key,

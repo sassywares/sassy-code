@@ -280,10 +280,14 @@ def layout_lines(
             maps[id(g)] = _goals.goal_tree(g)
         return maps[id(g)]
 
+    # Every raised tier has a show-less action, even with no hidden rows.
+    raised = {}
     members: dict[int, list[Session]] = {}
     ages: dict[int, str] = {}
     for idx, (kind, g, s) in enumerate(items):
-        if kind == "session":
+        if kind in ("more", "goal_more", "slice_more") and s[-1]:
+            raised[_rows.more_key(kind, g, s)] = 1
+        elif kind == "session":
             ages[idx] = core.rel_time(s.last_ts)
         elif kind in ("goal", "slice"):
             children_of, _ = tree(g)
@@ -319,7 +323,10 @@ def layout_lines(
             lines.append(([], "gap", -1))
         starts[idx] = len(lines)
         if kind == "group":
-            closed = _rows.group_collapsed(g, collapsed, flt)
+            closed = (
+                _rows.group_collapsed(g, collapsed, flt)
+                or _rows.auto_collapsed(g, None, flt, raised)
+            )
             # Expanded, the children carry their own marks.
             add_row(
                 idx, kind, 0, ("▸" if closed else "▾", "dim"),
@@ -328,7 +335,10 @@ def layout_lines(
                 _goals.worst_mark(g.sessions) if closed else "",
             )
         elif kind in ("goal", "slice"):
-            closed = _rows.goal_collapsed(s, flt)
+            children_of, _ = tree(g)
+            closed = _rows.goal_collapsed(s, flt) or _rows.auto_collapsed(
+                g, s, flt, raised, children_of, members[idx]
+            )
             level = 2 if kind == "slice" else 1
             if closed:
                 marks = _goals.goal_rollup(g, s, members[idx])
@@ -340,7 +350,6 @@ def layout_lines(
                 idx, kind, level, ("▸" if closed else "▾", "dim"),
                 (s.name, role), f"  ({count})", marks,
             )
-            children_of, _ = tree(g)
             if (
                 count == 0
                 and not closed

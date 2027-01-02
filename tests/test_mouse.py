@@ -266,6 +266,44 @@ class HitMapTests(MouseCase):
 
 
 class GoalHitMapTests(StoreMouseCase):
+    def test_click_done_heading_and_show_less_at_every_depth(self):
+        for kind in ("group", "goal", "slice"):
+            with self.subTest(kind=kind):
+                g = sorted_group("/" + kind, 7)
+                tier = g.cwd
+                if kind != "group":
+                    tier = panel.create_goal(g.cwd, "Goal").id
+                    if kind == "slice":
+                        tier = panel.create_slice(g.cwd, tier, "Slice").id
+                for s in g.sessions:
+                    s.status = "done"
+                    if kind != "group":
+                        panel.file_session_in_goal(g.cwd, tier, s.id)
+                app = panel.main.App(FakeScreen(), "")
+                app.groups = [g]
+
+                def click(hits, y, x):
+                    event = (0, x, y, 0, curses.BUTTON1_CLICKED)
+                    with mock.patch.object(curses, "getmouse", return_value=event):
+                        app.dispatch_key(panel.MOUSE_KEY, hits)
+
+                hits = app.draw()
+                self.assertFalse(hits.actions)
+                y = next(y for y, hit in hits.items() if hit and hit[0] == kind)
+                heading = panel.row_key(hits[y])
+                click(hits, y, 1)
+                hits = app.draw()
+                self.assertEqual(app.expanded, {tier: 1})
+                self.assertEqual(sum(row[0] == "session" for row in app.rows),
+                                 5 if kind == "group" else 3)
+                y, x = next(cell for cell, action in hits.actions.items()
+                            if action == "hide")
+                click(hits, y, x)
+                hits = app.draw()
+                self.assertFalse(hits.actions)
+                self.assertEqual(app.expanded, {})
+                self.assertEqual(panel.row_key(app.rows[app.cursor]), heading)
+
     def test_external_collapse_resets_only_the_collapsed_tier_on_redraw(self):
         g = sorted_group("/p", 3)
         goal = panel.create_goal(g.cwd, "Goal")

@@ -121,7 +121,10 @@ sessions and removes only the slice; deleting its goal removes the slice too and
 trashes the whole subtree. *Avoid: subgoal, phase, step, child goal.*
 
 **Collapse** — hide a group's or container's children but keep its row visible;
-the inverse is **expand**. *Avoid: fold/unfold, close/open.*
+the inverse is **expand**. At the adaptive tier, a nonempty container whose
+descendants are all marked done collapses automatically. Unlike a manual
+collapse, this lasts only while everything inside is done.
+*Avoid: fold/unfold, close/open.*
 
 **Done goal / done slice / done session** — marked with `x` or a `done`
 command: `✓`, sunk below

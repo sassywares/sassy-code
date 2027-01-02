@@ -1289,6 +1289,33 @@ class SliceRowTests(unittest.TestCase):
     def kinds(self, g, flt="", **kw):
         return [(k, getattr(x, "id", None)) for k, _, x in self.rows(g, flt, **kw)]
 
+    def test_auto_collapse_requires_every_descendant_done_and_nonempty(self):
+        s = session("x", "/p", 30)
+        parent = node("g", "Goal", 1, done=True)
+        child = node("s", "Slice", 2, ["x"], "g", done=True)
+        g = panel.Group("/p", [s], goals=[parent, child])
+        self.assertEqual(self.kinds(g), [("group", None), ("more", None)])
+        s.status = "done"
+        self.assertEqual(self.kinds(g), [("group", None)])
+        parent.done = False
+        self.assertEqual(self.kinds(g), [("group", None), ("goal", "g")])
+        s.status = "idle"
+        self.assertEqual(self.kinds(g)[-1], ("goal_more", None))
+        child.done = False
+        self.assertEqual(self.kinds(g)[-1], ("slice_more", None))
+        s.status = "done"
+        self.assertEqual(self.kinds(g)[-1], ("slice", "s"))
+        g.sessions.clear()
+        child.sessions.clear()
+        for goals in ([parent, child], [parent], []):
+            g.goals = goals
+            rows = self.rows(g)
+            self.assertEqual(len(rows), 1 + len(goals))
+            lines = panel.build_lines(rows, 40, set(), "")[0]
+            for text, kind, _ in lines:
+                if kind != "hint":
+                    self.assertIn("▾", text)
+
     def test_done_ancestors_need_activity_not_an_open_slice(self):
         s = session("x", "/p", 30)
         s.last_error = True

@@ -61,8 +61,10 @@ The module map and import graph are in
   matching rows expanded. Never override a manual collapse on activity.
 - **Only inactive siblings spend the tier budget.** Open nodes and branches
   with attention are adaptive. `[`/`]` step once per press. On tier rows,
-  arrows select; Enter or a click activates one drawn action. See
-  [tiers](docs/architecture.md#tiers).
+  arrows select; Enter or a click activates one drawn action. At adaptive,
+  collapse nonempty containers with every descendant done to the heading;
+  never persist that automatic collapse. Expanding such a heading goes
+  directly to the first batch. See [tiers](docs/architecture.md#tiers).
 - **Pane tags are identity, not liveness.** `@sassy_session=<id>` is
   authoritative after swaps and restarts, so re-query the viewer slot and never
   cache pane ids. Liveness also needs an agent descendant (`pane_is_live()`),
