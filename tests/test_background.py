@@ -1349,7 +1349,8 @@ class BackgroundLifecycleTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         panel.state._goals_cache = None
         self.addCleanup(setattr, panel.state, "_goals_cache", None)
-        self.write_session("seed", "stop", offset=-60)
+        # Keep the loose seed visible at the adaptive tier for the readiness check.
+        self.write_session("seed", "stop" if goal else "error", offset=-60)
         if goal:
             made = panel.create_goal(str(self.tmp), "Phase work")
             panel.file_session_in_goal(str(self.tmp), made.id, "seed")

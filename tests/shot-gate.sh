@@ -22,6 +22,9 @@ git init -q -b main "$work/work"
 cd "$work/work"
 git remote add origin "$work/origin.git"
 rsync -a --exclude .git "$repo/" ./
+# The checked-in shot follows the last release, not unreleased panel changes.
+# Seed the throwaway release with this panel's rendering before testing the gate.
+python3 .agents/skills/sassy-code-shot/scripts/capture.py --out assets/sassy-code.svg
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t
 export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 git add -A
