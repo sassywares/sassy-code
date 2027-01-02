@@ -52,13 +52,14 @@ class SessionCase(CliCase):
     def pi(self, sid, title, cwd=HERE, second=0, parent="") -> Path:
         self.pi_dir.mkdir(parents=True, exist_ok=True)
         path = self.pi_dir / f"2026-10-23T04-26-{second:02d}-000Z_{sid}.jsonl"
-        header = {"type": "session", "id": sid, "cwd": cwd,
+        header = {"type": "session", "version": 3, "id": sid, "cwd": cwd,
                   "timestamp": stamp(second)}
         if parent:
             header["parentSession"] = str(parent)
         path.write_text("".join(json.dumps(e) + "\n" for e in (
             header,
-            {"type": "message", "timestamp": stamp(second + 1),
+            {"type": "message", "id": "aaaa1111", "parentId": None,
+             "timestamp": stamp(second + 1),
              "message": {"role": "user", "content": title}},
         )))
         return path

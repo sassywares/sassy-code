@@ -239,9 +239,12 @@ never carried over, so type the fresh one. A blank or whitespace-only name
 refuses without changing anything.
 The rename appends the harness's own title line — `session_info` for Pi,
 `custom-title` for Claude — so the panel and a resumed session show the same
-name; there is no separate local copy. The append is metadata, not a message,
-so a live or mid-turn session can be renamed, and the row updates on the next
-refresh.
+name; there is no separate local copy. You can rename a live session, and the
+row updates on the next refresh. A Pi rename links the title to the last
+saved branch. A running Pi can continue from its own branch without going
+through the title; reopening still shows the name and conversation. If Pi
+writes during a rename, retry after the turn finishes. If the error says
+`title written`, check the name first.
 
 `/` filters (auto-expanding groups, goals and slices; it also matches the
 harness name and goal/slice names), and `x` marks a session done (`✓`, dimmed
@@ -423,8 +426,9 @@ title line, as `R` does.
 A change prints one line with the ids it touched; `create` also names the
 project. `done` and `reopen` are
 separate verbs, so repeating one prints `no change` and succeeds. A refusal
-prints one line on standard error, exits 1 and changes nothing; an unknown name
-lists the available ones and never creates anything. An open panel picks a
+prints one line on standard error and exits 1. An interrupted Pi rename can
+leave ignored whitespace or report that the title was already written. An
+unknown name lists the available ones and never creates anything. An open panel picks a
 change up on its next refresh, about two seconds.
 
 `--json` prints one object instead:
@@ -606,7 +610,7 @@ JSONL:
 - first line: `{"type":"session", "id", "cwd", "timestamp", ...}`
   (`parentSession` points at the file this session was handed off, forked, or
   cloned from)
-- `{"type":"session_info", "name"}` — set by `/name`
+- `{"type":"session_info", "id", "parentId", "timestamp", "name"}` — set by `/name` or a session rename
 - `{"type":"message", "message": {"role", "content", "stopReason", ...}}`
 
 **Claude Code** — `~/.claude/projects/<encoded-cwd>/<uuid>.jsonl` (honours

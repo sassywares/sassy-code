@@ -1,9 +1,12 @@
 """Transcript parsers for Pi JSONL sessions and Claude Code transcripts."""
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
+import secrets
+from datetime import datetime, timezone
 
 from panel.core import (
     CLAUDE_SESSION_FILE_RE,
@@ -165,7 +168,7 @@ def _queue_text(content) -> str:
     return " ".join(content.split()) if isinstance(content, str) else ""
 
 
-def _load(line: str):
+def _load(line: str | bytes):
     try:
         return json.loads(line)
     except Exception:
@@ -205,11 +208,12 @@ def parse_pi_session(path: str) -> Session | None:
         o = _load(line)
         if not o:
             continue
-        s.last_ts = max(s.last_ts, iso_to_epoch(o.get("timestamp", "")))
         t = o.get("type")
         if t == HARNESS["pi"]["title"]["type"]:
             s.name = o.get(HARNESS["pi"]["title"]["field"], "") or s.name
-        elif t == "message":
+            continue  # Title metadata must not revive a done session.
+        s.last_ts = max(s.last_ts, iso_to_epoch(o.get("timestamp", "")))
+        if t == "message":
             m = o.get("message", {})
             role = m.get("role")
             if role not in ("user", "assistant", "toolResult", "custom"):
@@ -453,18 +457,89 @@ class TitleError(Exception):
     """A rename refused: no title, an unknown harness, or no readable file."""
 
 
-def write_title(path: str, harness: str, title: str) -> str:
-    """Append the harness's native title line to a transcript; return the title.
+def _append_tree_title(path: str, entry: dict) -> None:
+    """Extend the last persisted branch, including non-message entries."""
+    with os.fdopen(os.open(path, os.O_RDWR | os.O_APPEND), "rb") as f:
+        fd = f.fileno()
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        snapshot = os.fstat(fd)
+        line = f.readline()
+        header = _load(line)
+        if not isinstance(header, dict) or header.get("type") != "session":
+            raise TitleError("cannot read the session header")
+        ids = set()
+        parent = None
+        for line in f:
+            if not line.strip():
+                continue
+            row = _load(line)
+            if not isinstance(row, dict):
+                raise TitleError("cannot read the session tree")
+            if row.get("type") == entry["type"] and "id" not in row:
+                continue  # Older panel versions wrote unlinked titles.
+            ident = row.get("id")
+            if not isinstance(ident, str) or not ident or ident in ids:
+                raise TitleError("cannot identify the session branch")
+            ids.add(ident)
+            parent = ident
 
-    The line shape is data (`core.HARNESS[harness]["title"]`), so one writer
-    serves every harness. A title is metadata, not a message: a live or
-    mid-turn session may be renamed. The file keeps one line per entry, so a
-    leading newline is added only when the transcript does not end with one.
-    """
+        ident = secrets.token_hex(4)
+        while ident in ids:
+            ident = secrets.token_hex(4)
+        now = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+        entry.update(id=ident, parentId=parent, timestamp=now.replace("+00:00", "Z"))
+        data = json.dumps(entry, ensure_ascii=False).encode()
+        size = f.tell()
+        current = os.stat(path)
+        if not os.path.samestat(snapshot, current):
+            raise TitleError("session transcript replaced during rename")
+        if current.st_size != size or current.st_mtime_ns != snapshot.st_mtime_ns:
+            raise TitleError("session changed during rename; try again")
+
+        # Reserve a blank line before publishing a leaf. Even a short append
+        # leaves only whitespace, and Pi can keep appending past our slot.
+        prefix = b"" if line.endswith(b"\n") else b"\n"
+        slot = prefix + b" " * len(data) + b"\n"
+        if os.write(fd, slot) != len(slot):
+            raise TitleError("incomplete session title reservation")
+        end = size + len(slot)
+        current = os.stat(path)
+        if (not os.path.samestat(snapshot, current) or current.st_size != end
+                or os.lseek(fd, 0, os.SEEK_CUR) != end):
+            raise TitleError("session changed during rename; try again")
+
+        # Linux pwrite honours O_APPEND. Clear it on this private descriptor
+        # so neither publication nor recovery can touch a later writer's row.
+        flags = fcntl.fcntl(fd, fcntl.F_GETFL)
+        fcntl.fcntl(fd, fcntl.F_SETFL, flags & ~os.O_APPEND)
+        offset = size + len(prefix)
+        written = os.pwrite(fd, data, offset)
+        if written != len(data):
+            while written:
+                n = os.pwrite(fd, b" " * written, offset)
+                if not n:
+                    raise TitleError("could not clear incomplete session title")
+                offset += n
+                written -= n
+            raise TitleError("incomplete session title write")
+        current = os.stat(path)
+        if not os.path.samestat(snapshot, current) or current.st_size != end:
+            raise TitleError("title written but session changed; check before retrying")
+
+
+def write_title(path: str, harness: str, title: str) -> str:
+    """Append the harness's native title line to a transcript; return the title."""
     spec = HARNESS.get(harness, {}).get("title")
     if not spec:
         raise TitleError(f"unknown harness: {harness}")
     title = clean_name(title, "a session title", TitleError)
+    entry = {"type": spec["type"], spec["field"]: title}
+    if spec.get("tree"):
+        try:
+            _append_tree_title(path, entry)
+        except OSError as e:
+            raise TitleError(f"cannot write the session title: {e.strerror or e}") from e
+        return title
     try:
         with open(path, "rb") as f:
             size = f.seek(0, os.SEEK_END)
@@ -476,8 +551,7 @@ def write_title(path: str, harness: str, title: str) -> str:
             f"cannot read the session transcript: {e.strerror or e}"
         ) from e
     prefix = "\n" if size and last != b"\n" else ""
-    line = json.dumps({"type": spec["type"], spec["field"]: title},
-                      ensure_ascii=False)
+    line = json.dumps(entry, ensure_ascii=False)
     try:
         with open(path, "a", encoding="utf-8", newline="\n") as f:
             f.write(prefix + line + "\n")

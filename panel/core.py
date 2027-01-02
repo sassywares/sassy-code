@@ -54,8 +54,8 @@ AGENT_INSTRUCTION = (
     "See the sassy-code skill."
 )
 # Small, quiet marks that say which harness owns a session. `title` is the
-# native line a rename appends and the field the parser reads back, so the
-# writer never branches on the harness. `file_id` captures the session id in a
+# native line a rename appends, the field the parser reads back, and whether
+# the line extends an entry tree. `file_id` captures the session id in a
 # transcript's file name; `parent` is the header field an in-process switch
 # records the previous file in, for a harness that has one. `registry` is the
 # (store constant, sibling directory) where a harness keeps `<pid>.json` naming
@@ -68,7 +68,7 @@ HARNESS = {
     "pi": {
         "label": "Pi",
         "glyph": "π",
-        "title": {"type": "session_info", "field": "name"},
+        "title": {"type": "session_info", "field": "name", "tree": True},
         "file_id": r"^(?:\d{4}-\d\d-\d\dT[\d-]+Z_)?(.+)\.jsonl$",
         "parent": "parentSession",
         "inject": {
