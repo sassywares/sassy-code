@@ -3,7 +3,7 @@ title: Screenshot the README from a fixture, never from the live panel
 category: tooling
 tags: [screenshot, fixture, tmux, release, determinism]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2027-01-02
 ---
 
 ## Problem
@@ -85,6 +85,14 @@ make every push cut a release of its own.
   for reverse video, so the shot reads the way `present` leaves the panel.
 
 ## Tests
+
+A stale screenshot is not evidence of a nondeterministic capture. After adaptive
+folding changed the panel, two fresh captures matched byte for byte, but the
+no-op check in `tests/shot-gate.sh` failed because it compared a fresh capture
+to the older, release-only SVG. The test now renders the current panel into
+its throwaway repo before tagging the synthetic baseline. That lets a
+nonvisual `panel/` change open the gate without changing the image. Don't
+refresh the checked-in SVG just to make this test pass.
 
 - `python3 -m unittest tests.test_shot_render` — the renderer, loaded by path
   from the skill (trailing padding, reverse, wide glyphs, xterm 256, divider).

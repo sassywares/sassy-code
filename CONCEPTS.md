@@ -123,7 +123,8 @@ trashes the whole subtree. *Avoid: subgoal, phase, step, child goal.*
 **Collapse** — hide a group's or container's children but keep its row visible;
 the inverse is **expand**. At the adaptive tier, a nonempty container whose
 descendants are all marked done collapses automatically. Unlike a manual
-collapse, this lasts only while everything inside is done.
+collapse, this lasts only while everything inside is done. Expanding such a
+heading shows the first batch immediately.
 *Avoid: fold/unfold, close/open.*
 
 **Done goal / done slice / done session** — marked with `x` or a `done`

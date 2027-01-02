@@ -72,9 +72,9 @@ between groups.
   the first. `draw()` skips gap lines, and the cursor still indexes items, not
   lines.
 
-`cursor_for_key()` falls back from a hidden session to its project's `more` row
-before the heading, so a session that slips behind the limit keeps its
-neighbourhood highlighted instead of jumping to the top.
+`cursor_for_key()` tries the nearest visible container's tier row before its
+heading. A session that becomes idle at adaptive keeps its neighbourhood
+highlighted instead of jumping to the top.
 
 ## Prevention
 

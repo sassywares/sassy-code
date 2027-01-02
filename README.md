@@ -292,7 +292,8 @@ transcripts are purged automatically after seven days.
 On a goal or slice row the footer lists only that row's actions: `Enter`
 toggles it, `n` starts a session inside it, `R` opens the `:` line with
 `goal rename` or `slice rename` and an empty argument, `x` marks it done
-(collapsed, sunk below active siblings; `x` again reopens and expands), and `D`
+(collapsed, sunk below active siblings; `x` again reopens it, though all-done
+contents still collapse at adaptive), and `D`
 asks `Delete goal '<name>' and N sessions? y/n` or `Delete slice '<name>' and N
 sessions? y/n` in the footer (the clause is dropped at zero); only `y` deletes.
 Deleting a goal or slice cascades through every explicit and inherited session in

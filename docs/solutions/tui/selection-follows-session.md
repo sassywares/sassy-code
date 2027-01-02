@@ -24,15 +24,16 @@ the same index points at a different row afterwards.
 
 Store the highlighted row's identity instead of its index:
 
-- `row_key(item)` returns `("session", id, cwd)`, `("more", cwd)` or
-  `("group", cwd)`.
+- `row_key(item)` identifies the row, not its position or the selected tier
+  action. Examples: `("session", id, cwd)`, `("more", cwd)`, `("group", cwd)`.
 - At the top of every loop iteration, `cursor_for_key(rows, selected)` converts
   that key back into an index against the freshly sorted rows.
 - After a key event changes the cursor, the new `row_key(rows[cursor])` is
   stored in `selected`.
-- `cursor_for_key` falls back to the project's `more` row when the session was
-  pushed behind the per-project limit, then to the group header when it is
-  hidden by a collapse or filter, and to row 0 when it no longer exists.
+- When a session drops out of view, `cursor_for_key` tries its slice or goal
+  and then its project, preferring each tier row to the heading. A session
+  that becomes idle at adaptive can therefore land on `N more`; automatic
+  collapse leaves only the heading. The last fallback is row 0.
 
 Reloads can therefore reorder the list freely; the highlight follows the logical
 row. Filter changes reset `selected` to `None` so a new filter starts at the top.

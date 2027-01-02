@@ -15,12 +15,13 @@ removed.
 ## Root cause
 
 The neighbour was computed from the session objects, not from the lines the
-panel draws. `rows.rows_for()` drops filtered sessions, caps each container at
-its tier, pulls in-progress sessions through the cap and inserts
+panel draws. `rows.rows_for()` drops filtered sessions, limits only inactive
+siblings, respects manual and automatic collapse, and inserts
 `more`/`goal_more`/`slice_more` rows, so the drawn sequence is not the raw
 list. Picking the next raw session could select something not drawn — the
-fallback was the project heading. Selecting a tier row was worse: deleting a
-session lowers the hidden count, so that row can vanish on the very next draw.
+fallback was the project heading. Selecting a tier row was worse: it could
+vanish on the next draw. At adaptive, for example, deleting an errored
+session can leave only done descendants and collapse the container.
 
 ## Solution
 
