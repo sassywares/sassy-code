@@ -186,9 +186,9 @@ def click_kind(
     return "select"
 
 
-def more_click_action(row: tuple) -> str:
-    """Direction for a click on a `more` row: reveal, or shrink when all shown."""
-    return "hide" if row[2][-1] else "show"
+def more_click_action(hits: _view.HitMap, x: int, y: int) -> str | None:
+    """Only a painted label activates; padding and the gap do nothing."""
+    return hits.actions.get((y, x))
 
 
 def cursor_for_key(rows, key) -> int:

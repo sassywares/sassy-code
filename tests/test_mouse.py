@@ -195,10 +195,10 @@ class HitMapTests(MouseCase):
         )
         more = hits[more_y]
         self.assertIs(panel.hit_test(hits, more_y), more)
-        self.assertEqual(panel.more_click_action(more), "show")
+        self.assertEqual(panel.more_click_action(hits, 4, more_y), "show")
 
         _cursor, _offset, hits = panel.draw(
-            screen, [g], "", 0, 0, set(), expanded={"/p": 1}
+            screen, [g], "", 0, 0, set(), expanded={"/p": 2}
         )
         shown_y = next(
             y for y, item in hits.items()
@@ -206,7 +206,20 @@ class HitMapTests(MouseCase):
         )
         shown = hits[shown_y]
         self.assertTrue(shown[2][-1])
-        self.assertEqual(panel.more_click_action(shown), "hide")
+        self.assertEqual(panel.more_click_action(hits, 4, shown_y), "hide")
+
+    def test_compact_tier_keeps_mark_and_distinct_click_targets(self):
+        g = sorted_group("/p", 9)
+        screen = FakeScreen(20, 21)
+        expanded = {g.cwd: 1}
+        rows = rows_for([g], expanded=expanded)
+        lines, _, _ = panel.layout_lines(rows, screen.w, set(), "")
+        self.assertEqual("".join(text for text, _ in lines[-1][0]), "  … less  +4")
+        _, _, hits = panel.draw(screen, [g], "", 0, 0, set(), expanded=expanded)
+        y = next(y for y, row in hits.items() if row and row[0] == "more")
+        self.assertEqual(panel.more_click_action(hits, 4, y), "hide")
+        self.assertIsNone(panel.more_click_action(hits, 8, y))
+        self.assertEqual(panel.more_click_action(hits, 10, y), "show")
 
     def test_hint_and_gap_lines_are_unselectable(self):
         one = panel.Group(
@@ -235,6 +248,8 @@ class HitMapTests(MouseCase):
     def test_row_kind_changes_between_two_draws(self):
         one = sorted_group("/one", 3)
         two = sorted_group("/two", 1, start=500.0)
+        for s in one.sessions:
+            s.status = "needs_input"
         screen = FakeScreen(20, 60)
         _cursor, _offset, before = panel.draw(
             screen, [one, two], "", 0, 0, set()
@@ -251,6 +266,41 @@ class HitMapTests(MouseCase):
 
 
 class GoalHitMapTests(StoreMouseCase):
+    def test_external_collapse_resets_only_the_collapsed_tier_on_redraw(self):
+        g = sorted_group("/p", 3)
+        goal = panel.create_goal(g.cwd, "Goal")
+        child = panel.create_slice(g.cwd, goal.id, "Slice")
+        panel.file_session_in_goal(g.cwd, goal.id, g.sessions[0].id)
+        panel.file_session_in_goal(g.cwd, child.id, g.sessions[1].id)
+        app = panel.main.App(FakeScreen(), "")
+        app.groups = [g]
+        other = panel.main.App(FakeScreen(), "")
+        other.groups = [panel.Group(g.cwd, g.sessions)]
+
+        for kind, node, member in (
+            ("goal", goal, g.sessions[0]), ("slice", child, g.sessions[1]),
+        ):
+            with self.subTest(kind=kind):
+                app.expanded = {g.cwd: 1, node.id: 1}
+                hits = app.draw()
+                self.assertIn(("session", g, member), hits.values())
+                other.selected = panel.row_key((kind, g, node))
+                other.dispatch_key(10, other.draw())
+                hits = app.draw()
+                self.assertTrue(next(n.collapsed for n in g.goals if n.id == node.id))
+                self.assertNotIn(("session", g, member), hits.values())
+                self.assertEqual(app.expanded, {g.cwd: 1})
+
+                other.dispatch_key(10, other.draw())
+                hits = app.draw()
+                reopened = next(n for n in g.goals if n.id == node.id)
+                self.assertFalse(reopened.collapsed)
+                self.assertIn((kind, g, reopened), hits.values())
+                self.assertIn((kind + "_more", g, (reopened, 1, False)), hits.values())
+                self.assertNotIn(("session", g, member), hits.values())
+                self.assertIn(("session", g, g.sessions[2]), hits.values())
+                self.assertEqual(app.expanded, {g.cwd: 1})
+
     def test_goal_more_and_slice_more_rows_are_keyed_in_the_hit_map(self):
         sessions = [
             session(f"g{i}", "/p", 100.0 + i) for i in range(5)
@@ -328,22 +378,17 @@ class ClickDispatchTests(MouseCase):
         ):
             self.assertEqual(panel.click_kind(row, 10.0, None, 0.0), "toggle")
 
-    def test_more_click_moves_one_tier_and_direction_is_payload(self):
+    def test_tier_rows_have_the_same_action_order_at_every_depth(self):
         for kind in ("more", "goal_more", "slice_more"):
-            payload = (
-                (4, False) if kind == "more"
-                else (self.goal, 4, False)
-            )
-            row = (kind, self.g, payload)
-            self.assertEqual(panel.click_kind(row, 10.0, None, 0.0), "tier")
-            self.assertEqual(panel.more_click_action(row), "show")
-            payload = (
-                (0, True) if kind == "more"
-                else (self.goal, 0, True)
-            )
-            self.assertEqual(
-                panel.more_click_action((kind, self.g, payload)), "hide"
-            )
+            prefix = () if kind == "more" else (self.goal,)
+            for payload, actions in (
+                ((4, False), ("show",)),
+                ((4, True), ("hide", "show")),
+                ((0, True), ("hide",)),
+            ):
+                row = (kind, self.g, prefix + payload)
+                self.assertEqual(panel.click_kind(row, 10.0, None, 0.0), "tier")
+                self.assertEqual(panel.tier_actions(row), actions)
 
     def test_clicking_nothing_does_nothing(self):
         self.assertIsNone(panel.click_kind(None, 10.0, None, 0.0))
@@ -720,13 +765,79 @@ class DragMoveTests(StoreMouseCase):
 
 
 class TierClickLoopTests(StoreMouseCase):
-    """A click on `… show fewer` hides one tier, like its key (P1)."""
+    """Click dispatch uses the label under the pointer, not keyboard focus."""
 
-    def test_click_on_show_fewer_hides_one_tier(self):
+    def test_action_hits_and_focus_across_depths_widths_and_scroll(self):
+        sessions = [session(str(i), "/p", 100 - i) for i in range(60)]
+        goal = panel.create_goal("/p", "Goal")
+        sl = panel.create_slice("/p", goal.id, "Slice")
+        for s in sessions[20:40]:
+            panel.file_session_in_goal("/p", goal.id, s.id)
+        for s in sessions[40:]:
+            panel.file_session_in_goal("/p", sl.id, s.id)
+
+        for kind, key in (("more", "/p"), ("goal_more", goal.id),
+                          ("slice_more", sl.id)):
+            for width in (60, 21, 11, 7, 4, 3, 2):
+                with self.subTest(kind=kind, width=width):
+                    screen = FakeScreen(7, width)
+                    screen.addnstr = mock.Mock()
+                    app = panel.main.App(screen, "%1")
+                    app.groups = [panel.Group("/p", sessions)]
+                    app.expanded = {key: 1}
+                    app.draw()
+                    row = next(r for r in app.rows if r[0] == kind)
+                    app.selected = panel.row_key(row)
+                    screen.addnstr.reset_mock()
+                    hits = app.draw()
+                    y = next(y for y, r in hits.items() if r and r[0] == kind)
+                    painted = [call.args for call in screen.addnstr.call_args_list
+                               if call.args[0] == y]
+                    labels = [(x, text, attr) for _, x, text, _, attr in painted
+                              if text.strip() and text.strip() != "…"]
+                    self.assertEqual(len(labels), 2)
+                    (left, less, attr), (right, more, other) = labels
+                    self.assertTrue(attr & curses.A_REVERSE)
+                    self.assertFalse(other & curses.A_REVERSE)
+                    self.assertLessEqual(right + len(more), width)
+                    if width == 60:
+                        self.assertEqual(less, "show less")
+                        self.assertEqual(more, f"{panel.more_hidden(row)} more")
+                    for x in range(width):
+                        action = panel.more_click_action(hits, x, y)
+                        if left <= x < left + len(less):
+                            self.assertEqual(action, "hide")
+                        elif right <= x < right + len(more):
+                            self.assertEqual(action, "show")
+                        else:
+                            self.assertIsNone(action)
+
+                    def click(x):
+                        with mock.patch.object(
+                            curses, "getmouse",
+                            return_value=(0, x, y, 0, curses.BUTTON1_CLICKED),
+                        ):
+                            app.dispatch_key(panel.MOUSE_KEY, hits)
+
+                    if left:
+                        click(0)
+                        self.assertEqual(app.expanded, {key: 1})
+                    click(right)
+                    hits = app.draw()
+                    self.assertEqual(app.expanded, {key: 2})
+                    self.assertEqual(app.tier_focus, (panel.row_key(row), "show"))
+                    y, x = next(pos for pos, action in hits.actions.items()
+                                if action == "hide" and hits[pos[0]][0] == kind)
+                    click(x)
+                    app.draw()
+                    self.assertEqual(app.expanded, {key: 1})
+                    self.assertEqual(app.tier_focus, (panel.row_key(row), "hide"))
+
+    def test_click_on_show_less_hides_one_tier(self):
         sessions = [session(f"s{i}", "/p", 100.0 - i) for i in range(10)]
         g = panel.Group("/p", sessions)
         events = [ord("]"), panel.MOUSE_KEY, SystemExit]
-        mouse = [(10, 12, curses.BUTTON1_CLICKED)]
+        mouse = [(10, 7, curses.BUTTON1_CLICKED)]
         snaps = []
 
         class LoopScreen(FakeScreen):
@@ -742,11 +853,11 @@ class TierClickLoopTests(StoreMouseCase):
         real_draw = panel.view.draw
 
         def draw(stdscr, groups, flt, cursor, offset, collapsed, message,
-                 expanded, notice):
+                 expanded, notice, tier_action):
             snaps.append((cursor, dict(expanded)))
             _c, _o, hits = real_draw(
                 stdscr, groups, flt, cursor, offset, collapsed, message,
-                expanded, notice,
+                expanded, notice, tier_action,
             )
             return cursor, offset, hits
 

@@ -18,9 +18,9 @@ from panel import panes as _panes, rows as _rows
 from panel.core import Goal, Group, PaneInfo, Session
 
 
-def footer_items(row: tuple | None) -> tuple[str, ...]:
+def footer_items(row: tuple | None, tier_action=None) -> tuple[str, ...]:
     """The exact footer hints for the highlighted row's keymap scope (D14)."""
-    return _keymap.footer_items(row)
+    return _keymap.footer_items(row, tier_action)
 
 
 def footer_lines(items, w: int) -> list[str]:
@@ -38,6 +38,14 @@ def footer_lines(items, w: int) -> list[str]:
     if line:
         lines.append(line)
     return lines
+
+
+class HitMap(dict):
+    """Screen-line rows plus the cells actually painted as tier actions."""
+
+    def __init__(self):
+        super().__init__()
+        self.actions: dict[tuple[int, int], str] = {}
 
 
 def hit_test(hits: dict[int, tuple | None], y: int):
@@ -175,6 +183,8 @@ MARK_ROLE = {mark: status for status, (mark, _) in core.STATUS.items()}
 
 def role_attr(role: str) -> int:
     """Curses attributes for a span role: colour means status, dim means minor."""
+    if role in ("dim", "hide", "show"):
+        return curses.A_DIM
     if role == "project":
         return curses.A_BOLD | curses.color_pair(4)
     if role == "goal":
@@ -182,7 +192,7 @@ def role_attr(role: str) -> int:
     if role in core.STATUS:
         pair = core.STATUS[role][1]
         return curses.color_pair(pair) if pair else curses.A_DIM
-    return curses.A_DIM if role == "dim" else curses.A_NORMAL
+    return curses.A_NORMAL
 
 
 def fit_row(
@@ -206,6 +216,37 @@ def fit_row(
             prefix = ""
         return prefix, "", "", core.truncate_cols(marks, avail)
     return prefix, core.truncate_cols(name, avail - width(prefix)), "", ""
+
+
+def tier_spans(row: tuple, avail: int) -> list[Span]:
+    """Shorten labels together, sacrificing indentation before the count."""
+    actions = _rows.tier_actions(row)
+    count = _rows.more_hidden(row)
+    level = {"more": 1, "goal_more": 2, "slice_more": 3}[row[0]]
+    indent = " " * (core.INDENT * level)
+    marked = indent + "… "
+    compact = f"+{count}"
+    for prefix, less, gap, more in (
+        (marked, "show less", "  ", f"{count} more"),
+        (marked, "less", "  ", compact),
+        (marked, "less", " ", compact),
+        (indent, "less", "  ", compact),
+        ("", "less", " ", compact),
+        ("", "-", " ", compact),
+        ("", "-", "", compact),
+        ("", "-", " ", "+"),
+        ("", "-", "", "+"),
+    ):
+        spans = [(prefix, "dim")] if prefix else []
+        if "hide" in actions:
+            spans.append((less, "hide"))
+        if len(actions) == 2 and gap:
+            spans.append((gap, "dim"))
+        if "show" in actions:
+            spans.append((more, "show"))
+        if sum(core.display_width(t) for t, _ in spans) <= avail:
+            return spans
+    return [("-", "hide")]  # a single available cell
 
 
 def layout_lines(
@@ -313,11 +354,8 @@ def layout_lines(
                 )
                 lines.append(([(hint, "dim")], "hint", -1))
         elif kind in ("more", "goal_more", "slice_more"):
-            hidden, all_shown = s[-2:]
-            level = {"more": 1, "goal_more": 2, "slice_more": 3}[kind]
-            text = "show fewer" if all_shown else f"{hidden} more"
-            indent = " " * (core.INDENT * level)
-            lines.append(([(f"{indent}… {text}", "dim")], "more", idx))
+            spans = tier_spans(items[idx], max(2, avail))
+            lines.append((spans, "more", idx))
         else:
             if id(g) not in depths:
                 depths[id(g)] = session_depths(g, tree(g)[1])
@@ -350,7 +388,7 @@ def build_lines(items, w, collapsed, flt, labels=None, trees=None):
 
 def draw(
     stdscr, groups, flt, cursor, offset, collapsed, message="", expanded=None,
-    notice="",
+    notice="", tier_action=None,
 ):
     stdscr.erase()
     h, w = stdscr.getmaxyx()
@@ -364,17 +402,24 @@ def draw(
         except curses.error:
             pass  # a tiny or mid-resize terminal must never kill the panel
 
-    def put_spans(y: int, spans: list[Span]) -> None:
+    def put_spans(y: int, spans: list[Span], focus=None) -> None:
         x = 0
         for text, role in spans:
-            text = core.truncate_cols(text, w - 1 - x)
+            action = role in ("hide", "show")
+            width = w if action and w == 2 else w - 1
+            text = core.truncate_cols(text, width - x)
             if not text:
                 break
+            attr = curses.A_REVERSE if role == focus else role_attr(role)
             try:
-                stdscr.addnstr(y, x, text, len(text), role_attr(role))
+                stdscr.addnstr(y, x, text, len(text), attr)
             except curses.error:
                 return  # as in put()
-            x += core.display_width(text)
+            end = x + core.display_width(text)
+            if action:
+                for col in range(x, end):
+                    hits.actions[y, col] = role
+            x = end
 
     title = f" Sassy Code — {sum(len(g.sessions) for g in groups)} sessions "
     put(0, title, curses.A_REVERSE | curses.A_BOLD)
@@ -383,7 +428,11 @@ def draw(
 
     trees = {id(g): _goals.goal_tree(g) for g in groups}
     items = list(_rows.rows_for(groups, flt, collapsed, expanded, trees=trees))
-    keys = footer_lines(footer_items(highlighted_row(items, cursor)), w)
+    selected = highlighted_row(items, cursor)
+    actions = _rows.tier_actions(selected)
+    if actions and tier_action not in actions:
+        tier_action = actions[0]
+    keys = footer_lines(footer_items(selected, tier_action), w)
     if notice:
         keys = footer_lines([notice.strip()], w) + keys
     footer_h = len(keys)
@@ -408,7 +457,7 @@ def draw(
             offset = end - avail
     offset = max(0, min(offset, max(0, len(lines) - avail)))
 
-    hits: dict[int, tuple | None] = {}
+    hits = HitMap()
     for i in range(avail):
         li = offset + i
         if li >= len(lines):
@@ -419,7 +468,9 @@ def draw(
             hits[y] = None
             continue
         hits[y] = None if kind == "hint" else items[idx]
-        if idx == cursor:
+        if kind == "more":
+            put_spans(y, spans, tier_action if idx == cursor else None)
+        elif idx == cursor:
             # One solid bar: span colours would break it up.
             attr = curses.A_REVERSE
             if kind in ("group", "goal"):

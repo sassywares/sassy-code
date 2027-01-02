@@ -632,7 +632,7 @@ class SessionStoreTests(unittest.TestCase):
                 cwd="/p", sessions=[done],
                 goals=[panel.Goal(id="g", name="G", created=50.0,
                                   done=True)]),
-            ], "")), 40, set(), ""
+            ], "", expanded={"/p": 1})), 40, set(), ""
         )
         text = "\n".join(t for t, _, _ in lines)
         self.assertIn("✓", text)

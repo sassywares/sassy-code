@@ -25,8 +25,9 @@ a launcher shortcut can find it without trusting pane positions.
 
 **Footer** — the panel's own bottom line (hints, prompts, refusals). An entity
 footer shows only the highlighted **project**, **session** or goal/slice
-actions, plus `⏎ more`/`⏎ less` on a tier row; global, tmux and mouse bindings
-live in the **keys menu**, and the box keys stay in the README table. Never the
+actions, plus tier selection and `⏎ more`/`⏎ less` on a tier row. Global,
+tmux and mouse bindings live in the **keys menu**, and the box keys stay
+in the README table. Never the
 **status line**: the bar tmux draws for the session (at the bottom by default),
 of which `status-left` is only the left field. The launcher pins nothing there
 except the length of `status-left`, so the session name is not clipped.
@@ -35,7 +36,7 @@ except the length of `status-left`, so the session name is not clipped.
 rendered from `panel/keymap.py` in Global, Tmux and Mouse sections; a long
 action wraps instead of clipping. It is a supplement, not a duplicate: entity
 actions stay in their footers, and the box keys stay in the README table. A
-hidden alias (`j`/`k`, `g`/`G`/`Home`/`End`, `h`/`l`/`←`/`→`) still works
+hidden alias (`j`/`k`, `g`/`G`/`Home`/`End`, `h`/`l`) still works
 without being listed. *Avoid: help screen, cheatsheet, shortcuts.*
 
 **Project group** — the sessions sharing one working directory, rendered as one
@@ -98,8 +99,12 @@ processes, Claude Code's live session registry, done marks and in-memory
 attention; a live session is never idle (except as
 [noted for Pi](docs/architecture.md#data-flow)). *Avoid: health, state, active, running.*
 
-**Tier limit** — the base cap on children at each level, revealed one tier at a
-time with its own `… N more` row. The caps and the reveal ladder are in
+**Adaptive tier** — the starting view: sessions in progress, needing input or
+in error and their containers, plus open goals and open slices of visible goals.
+
+**Tier limit** — the cumulative number of additional inactive siblings to
+include. The tier row offers `show less` and/or `N more` for that container.
+The caps and the reveal ladder are in
 [`docs/architecture.md`](docs/architecture.md#tiers). *Avoid: pagination,
 truncation.*
 

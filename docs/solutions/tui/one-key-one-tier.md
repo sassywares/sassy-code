@@ -36,29 +36,28 @@ press, on any row that owns a container:
   any stored level); otherwise `tier_reveal()`.
 - `hide` (`[`/`h`/`←`): at a raised tier `tier_hide()`; at the base tier there
   is no tier left to hide, so collapse the container.
-- `toggle` (Enter/click): flip a container; on a `more` row follow its label.
-  `more_click_action(row)` (`panel.mouse`) returns `"hide"` when the row is
-  already `… show fewer`, `"show"` otherwise.
+- `toggle` (Enter/click): flip a container. On a tier row arrows choose
+  instead of stepping. Enter activates the highlighted label and a click
+  activates the label under the pointer (`more_click_action()` uses the
+  drawn cells so padding is inert).
 
 Two supporting rules make the single step feel right:
 
-- `tier_reveal()` (`panel.rows`) advances the stored level until the hidden
-  count actually drops. In-progress sessions are pulled past the cap, so a tier
-  whose cap adds no new row would otherwise consume a press and look inert; it
-  skips those levels instead, then lands on the first newly added row.
+- `tier_reveal()` advances once if anything is hidden. Adaptive entries do
+  not spend the inactive budget, so each step adds rows. Keep focus on the
+  activated control when possible. From other rows, find the first new item
+  by identity: it may sort before a previously visible session.
 - With a filter active, `set_tier` refuses both keys. A filter ignores limits
   and expands everything, so mutating the tier there would change state the
   user cannot see; clearing the filter restores the stored tiers untouched.
 
 ## Prevention
 
-`tests/test_goal_lifecycle.py` covers the key equivalence and the bug directly:
-`]`, `l`, Enter and click reveal the same next tier; `[`, `h` and Enter on
-`… show fewer` hide one tier and land on the surviving `more` row; reveal on
-`… show fewer` is a no-op; and a session row's `[` collapses its container.
-`tests/test_mouse.py` pins `more_click_action` to the row's label. When adding a
-new row kind, route it through `set_tier` rather than introducing a second
-collapse key.
+`tests/test_goal_lifecycle.py` covers direct steps, action selection, Enter,
+refresh, filter and collapse at every depth. `tests/test_mouse.py` checks
+that even shortened labels activate independently and padding doesn't.
+When adding a new row kind, route it through `set_tier` rather than
+introducing a second collapse key.
 
 ## Related
 

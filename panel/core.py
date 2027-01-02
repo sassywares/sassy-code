@@ -28,9 +28,10 @@ LEGACY_STATE_FILE = os.path.expanduser("~/.sassy-code-current")
 CURRENT_STATE = "current"
 GOALS_STATE = "goals.json"
 SESSIONS_STATE = "sessions.json"
-SESSION_LIMIT = 5  # top-level items shown per project before "… N more"
-GOAL_SESSION_LIMIT = 3  # children shown per expanded goal before "… N more"
-SLICE_SESSION_LIMIT = 3  # sessions shown per expanded slice before "… N more"
+# First reveal of inactive items; adaptive entries never spend this budget.
+SESSION_LIMIT = 5
+GOAL_SESSION_LIMIT = 3
+SLICE_SESSION_LIMIT = 3
 # Every panel row is `mark name`: the mark sits at two columns per nesting level
 # (project 0, its children 1, a goal's 2, a slice's 3) and the name two after it,
 # so siblings align whatever kind they are.

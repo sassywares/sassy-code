@@ -274,6 +274,7 @@ class MoveKeyTests(MoveCase):
     def test_move_pick_keeps_the_panel_target(self):
         app = panel.main.App(mock.Mock(), "%2")
         app.groups = [self.group]
+        self.a.status = "needs_input"
         with mock.patch.object(panel.view, "draw", return_value=(0, 0, {})):
             app.draw()  # the loop always draws before a key arrives
         app.cursor = next(

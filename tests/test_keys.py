@@ -111,6 +111,11 @@ class FooterTests(unittest.TestCase):
         self.assertEqual(
             panel.footer_items(("more", g, (0, True))), ("⏎ less",)
         )
+        both = ("more", g, (4, True))
+        self.assertEqual(panel.footer_items(both), ("←/→ choose", "⏎ less"))
+        self.assertEqual(
+            panel.footer_items(both, "show"), ("←/→ choose", "⏎ more")
+        )
         self.assertEqual(panel.footer_items(None), ("↑/↓ move", "? keys"))
         self.assertEqual(
             panel.footer_for_scope("Trash entry"), ("⏎ restore", "d purge")

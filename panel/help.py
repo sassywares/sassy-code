@@ -2,7 +2,8 @@
 
 The box uses the shared picker frame (`boxes.run_picker`), so it scrolls,
 wraps and mouse-picks the same way the other boxes do. It lists only global,
-tmux and mouse rows; entity actions stay in their entity footers and box keys
+tmux and mouse rows, including the list's tier-key exception and tier clicks.
+Entity actions stay in their entity footers and box keys
 stay in the README table, so the menu never repeats either.
 
 A long action wraps onto an indented continuation line instead of being

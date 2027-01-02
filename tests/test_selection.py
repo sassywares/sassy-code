@@ -31,6 +31,7 @@ class SelectionTests(unittest.TestCase):
     def test_session_highlight_follows_resort(self):
         a = session("aaa", "/proj", 100.0)
         b = session("bbb", "/proj", 200.0)
+        a.status = b.status = "needs_input"
         group = panel.Group("/proj", [b, a])
         before = rows([group])
         key = panel.row_key(before[1])  # b's row while b is first
@@ -140,28 +141,28 @@ class SidebarLayoutTests(unittest.TestCase):
         items = list(panel.rows_for([g], "", set(), set()))
         self.assertEqual(
             [item[0] for item in items],
-            ["group"] + ["session"] * panel.SESSION_LIMIT + ["more"],
+            ["group", "more"],
         )
-        self.assertEqual(items[-1][2], (7 - panel.SESSION_LIMIT, False))
+        self.assertEqual(items[-1][2], (7, False))
 
-    def test_revealed_tier_keeps_the_more_row_as_show_fewer(self):
+    def test_revealed_tier_keeps_the_more_row_as_show_less(self):
         g = self.group("/proj", 7)
-        items = list(panel.rows_for([g], "", set(), {"/proj": 1}))
+        items = list(panel.rows_for([g], "", set(), {"/proj": 2}))
         self.assertEqual(
             [item[0] for item in items], ["group"] + ["session"] * 7 + ["more"]
         )
         lines, _, _ = panel.build_lines(
             items, 40, set(), "", {"/proj": "proj"}
         )
-        self.assertEqual(lines[-1][0].strip(), "… show fewer")
+        self.assertEqual(lines[-1][0].strip(), "… show less")
 
     def test_limit_does_not_hide_a_live_session(self):
         g = self.group("/proj", 7, live=(6,))
-        items = list(panel.rows_for([g], "", set(), set()))
+        items = list(panel.rows_for([g], "", set(), {"/proj": 1}))
         shown = [item[2] for item in items if item[0] == "session"]
         self.assertIn(g.sessions[6], shown)
         self.assertEqual(len(shown), panel.SESSION_LIMIT + 1)
-        self.assertEqual(items[-1][2], (7 - len(shown), False))
+        self.assertEqual(items[-1][2], (7 - len(shown), True))
 
     def test_filter_shows_every_match(self):
         # Half the titles match the filter; the limit must not hide them.
@@ -190,7 +191,7 @@ class SidebarLayoutTests(unittest.TestCase):
         )
 
     def test_groups_are_separated_by_one_blank_gap(self):
-        one = self.group("/one", 2)
+        one = self.group("/one", 2, live=(0, 1))
         two = self.group("/two", 1)
         items = list(panel.rows_for([one, two], "", set(), set()))
         lines, starts, heights = panel.build_lines(
@@ -216,7 +217,7 @@ class SidebarLayoutTests(unittest.TestCase):
         claude = session("claude-session", "/proj", 100.0)
         claude.harness = "claude"
         group = panel.Group("/proj", [pi, claude])
-        items = list(panel.rows_for([group], "", set()))
+        items = list(panel.rows_for([group], "", set(), {"/proj": 1}))
         lines, _, _ = panel.build_lines(
             items, 40, set(), "", {"/proj": "proj"}
         )

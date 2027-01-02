@@ -20,15 +20,22 @@ ellipsis; the harness glyph and the age sit in their own columns on the right.
 Colour means status: only the mark is coloured, plus the title of a session that
 needs input; done rows, counts, glyphs and ages are dim. Projects
 are labelled with the folder's own name — `root` for home, `tap2-workspace`
-rather than the whole path — with a blank line between them. A project shows its
-five most recent items (a goal counts as one) plus `… N more`; each reveal
-doubles the increment (+10, +20, +40), lifting the cap 5, 15, 35, 75, then all.
-`]` expands a collapsed container at the base tier and otherwise reveals one
-tier; `[` hides one tier and then collapses. Activating `… N more` reveals and
-`… show fewer` hides one, skipping tiers whose cap adds no row. Goals tier from
-3 children (sessions and slices together), slices from 3 sessions. No limit hides
-a live in-progress session; a collapsed container shows its worst descendant
-mark (`✗` > `●` > `◐`) beside its age.
+rather than the whole path — with a blank line between them.
+
+Every project starts at the **adaptive tier**. It shows sessions in progress,
+needing input or in error, plus open goals and the open slices in each visible
+goal. Done goals and slices appear at this tier only when a session in their
+subtree needs attention; an open slice alone doesn't bring back a done goal.
+Idle and done sessions stay tucked away. A collapsed container stays closed
+and shows its worst descendant mark (`✗` > `●` > `◐`) on the right.
+
+Even a project with nothing to show keeps its heading. `… N more` counts hidden
+items directly inside the container. Each step reveals more of those items in
+the usual recency order, without charging adaptive items against the limit:
+5, 15, 35… per project (loose sessions and goals), 3, 9, 21… per goal (direct
+sessions and slices) or slice (sessions). Refresh updates membership without
+changing your tier. Tiers are in memory only; reopening a collapsed container
+or starting a fresh panel returns to adaptive.
 
 ## Table of contents
 
@@ -123,12 +130,12 @@ keys menu and this table read the same rows. A footer shows only what the
 highlighted project, session, goal or slice can do, so no global hint leaks
 into it. `?` adds the global, tmux and mouse bindings that no footer carries. The
 box keys are in the table but not in the menu. On an empty list the footer
-reads `↑/↓ move  ? keys`; a done session, goal or slice shows `x undo`, and a
-fully shown `… show fewer` row reads `⏎ less`.
+reads `↑/↓ move  ? keys`; a done session, goal or slice shows `x undo`. On a
+tier row, the footer shows what Enter will do: `⏎ more` or `⏎ less`.
 
 Some aliases keep working without appearing in the table or the menu: `j`/`k`
 move the highlight, `g`/`G` (and `Home`/`End`) jump to the first or last row,
-and `h`/`l`/`←`/`→` hide or show a tier.
+and `h`/`l` work like `[`/`]`.
 
 `r` sends `/reload` to every managed pane still running Pi, whatever row is
 highlighted; Claude Code has no equivalent.
@@ -136,7 +143,7 @@ highlighted; Claude Code has no equivalent.
 | Scope | Keys | Action |
 |---|---|---|
 | List | ↑ ↓ | move the highlight |
-| List | [ ] | hide or show one tier, or collapse a container |
+| List | [ ] | step tiers or collapse/expand; ← → choose on a tier row |
 | List | / | filter sessions, goals and slices |
 | List | : | open the command line |
 | List | r | reload every managed Pi session's skills; Claude Code has no equivalent |
@@ -157,7 +164,8 @@ highlighted; Claude Code has no equivalent.
 | Goal/slice | R | rename the goal or slice |
 | Goal/slice | x | mark the goal or slice done, or undo it |
 | Goal/slice | D | delete the goal or slice and its sessions to the trash |
-| More/less | ⏎ | reveal the next tier, or hide one |
+| More/less | ← → | choose show less or more |
+| More/less | ⏎ | activate the highlighted tier action |
 | Trash | t | open the trash |
 | Delete prompt | y | confirm the delete; any other key cancels |
 | New box | ↑ ↓ | move between the Goal item and the harnesses |
@@ -179,14 +187,23 @@ highlighted; Claude Code has no equivalent.
 | Tmux | prefix + ← → ↑ ↓ | switch panes |
 | Tmux | tmux kill-session -t sassy-code | end the panel, viewer and hidden sessions |
 | Mouse | click | select a session or toggle a project, goal or slice |
+| Mouse | click a tier action | show less or reveal the next tier |
 | Mouse | double-click | present a session |
 | Mouse | wheel | move the highlight one row |
 | Mouse | drag a session | move it to a goal, slice or heading in the same project |
 | Mouse | click in a box | pick an item; a click outside cancels |
 | Mouse | Shift-drag | select terminal text; the terminal handles it |
 
-On a session row the tier keys act on its container, and while a filter is
-active they change no stored tier.
+`]` reveals one tier, or expands a collapsed container. `[` hides one tier,
+then collapses at adaptive. On a session these keys act on its container.
+Filtering shows all matches regardless of collapse or tier; the tier keys do
+nothing until you clear the filter and return to your previous tiers.
+
+`←`/`→` work like the brackets except on a tier row. There, they **choose**
+between `show less` and `N more`; press Enter to activate. Only available
+actions appear, always on one line (down to `-` and `+` in tight spaces).
+Entering the row selects the first action. After a step or refresh the same
+action stays selected if possible, otherwise the remaining one takes focus.
 
 `n` starts a new session in the selected project, opening one boxed picker with
 no section headings: the contextual `+ New goal` item on a project heading or
@@ -246,9 +263,9 @@ snapshot is unavailable. A managed agent is stopped with `SIGTERM` and a short
 wait; a timeout refuses and nothing is moved. A presented session leaves its
 pane as a plain shell, with the pane tag and `current` cleared; a hidden pane is
 removed. The highlight lands where the deleted row stood: on the row below, else
-the row above, else the project heading. A paging row (`… more` / `… show
-fewer`) is never picked (it can disappear when the hidden count drops), and the
-neighbour comes only from the rows as drawn, so a filter or a tier is honored.
+the row above, else the project heading. A tier row is never picked (it can
+disappear when the hidden count drops), and the neighbour comes only from the
+rows as drawn, so a filter or a tier is honored.
 
 `t` opens **Trash** as a project-grouped list: a bold project header starts
 each group, with a divider rule between groups (never before the first) so each
@@ -309,7 +326,8 @@ mouse support simply gets no mouse events, and the keyboard path is unchanged.
 
 - A second click on the same session row within about 0.4 seconds presents it;
   a slower click only selects it.
-- Clicking a `… N more` row reveals the next tier, or `… show fewer` hides one.
+- Click `N more` to reveal one tier or `show less` to hide one. The space
+  between them does nothing.
 - Scrolling moves the highlight one row per notch, and duplicate events from one
   notch are debounced. Wheel-up works on every Python/curses build; wheel-down
   needs 5-button support (`BUTTON5_*`), and the macOS system ncurses has only

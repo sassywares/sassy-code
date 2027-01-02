@@ -644,8 +644,9 @@ class WidthTests(unittest.TestCase):
             name="漢字😀" * 20, harness="claude",
         )
         g = panel.Group(cwd="/p", sessions=[s])
-        items = list(panel.rows_for([g], "", set(), None))
+        items = list(panel.rows_for([g], "", set(), {"/p": 1}))
         lines, _, _ = panel.build_lines(items, 30, set(), "", {"/p": "p"})
+        self.assertIn("session", [kind for _, kind, _ in lines])
         for text, kind, _ in lines:
             if kind == "session":
                 self.assertLessEqual(panel.display_width(text), 29)

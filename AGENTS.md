@@ -55,11 +55,14 @@ The module map and import graph are in
   `main_curses()` and restored on exit; without it the panel behaves exactly as
   before. Go through `hit_test()`, `mouse_kind()`, `click_kind()` and the drawn
   hit map, never by guessing row numbers; leave `Shift`-drag to the terminal.
-- **Never hide an in-progress session.** No tier, filter, collapse or rollup may
-  hide a live `in progress` row; a container holding one counts as in progress.
-- **Dense projects are tiered, not truncated.** Limits come from the tier map
-  and `[`/`]` move exactly one level per press; the formula and `more`-row rules
-  are in [`docs/architecture.md`](docs/architecture.md#tiers).
+- **Never tier away work needing attention.** Sessions in progress, needing
+  input or in error keep their branch visible at every tier. Honor explicit
+  collapse with the existing worst-descendant rollup and filters with all
+  matching rows expanded. Never override a manual collapse on activity.
+- **Only inactive siblings spend the tier budget.** Open nodes and branches
+  with attention are adaptive. `[`/`]` step once per press. On tier rows,
+  arrows select; Enter or a click activates one drawn action. See
+  [tiers](docs/architecture.md#tiers).
 - **Pane tags are identity, not liveness.** `@sassy_session=<id>` is
   authoritative after swaps and restarts, so re-query the viewer slot and never
   cache pane ids. Liveness also needs an agent descendant (`pane_is_live()`),

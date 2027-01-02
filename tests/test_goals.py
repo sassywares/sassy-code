@@ -274,6 +274,8 @@ class RowTests(unittest.TestCase):
         a = session("a", "/p", 100.0)
         b = session("b", "/p", 300.0)
         c = session("c", "/p", 200.0)
+        for s in (a, b, c):
+            s.status = "needs_input"
         g = panel.Group("/p", [b, c, a])
         g.goals = [goal("g1", "Auth rework", 50.0, ["a", "c"]),
                    goal("g2", "Empty one", 250.0)]
@@ -623,11 +625,11 @@ class NestingTests(unittest.TestCase):
         return g
 
     def test_members_nest_newest_first_and_ghosts_hidden(self):
-        rows = list(panel.rows_for([self.group()], ""))
+        rows = list(panel.rows_for([self.group()], "", expanded={"g1": 1}))
         self.assertEqual(
             [(k, getattr(x, "id", None)) for k, _, x in rows],
             [("group", None), ("goal", "g1"), ("session", "b"),
-             ("session", "c"), ("session", "a")],
+             ("session", "c"), ("session", "a"), ("goal_more", None)],
         )
 
     def test_goal_line_shows_count_and_newest_age(self):
@@ -652,7 +654,7 @@ class NestingTests(unittest.TestCase):
         g = self.group()
         goal = g.goals[0]
         self.assertEqual(
-            panel.footer_items(("goal_more", g, (goal, 2, True))),
+            panel.footer_items(("goal_more", g, (goal, 0, True))),
             ("⏎ less",),
         )
         goal_items = panel.footer_items(("goal", g, goal))
@@ -836,7 +838,9 @@ class InheritanceTests(GoalStoreCase):
         self.write("child", parent="root")
         g = self.group()
         self.assertEqual(panel.goal_member_ids(g), {"root", "child"})
-        rows = list(panel.rows_for([g], ""))
+        base = list(panel.rows_for([g], ""))
+        tiers = {goal.id: 1}
+        rows = list(panel.rows_for([g], "", expanded=tiers))
         kinds = [(k, getattr(x, "id", None)) for k, _, x in rows
                  if k in ("goal", "session")]
         self.assertEqual(kinds[0], ("goal", goal.id))
@@ -845,7 +849,9 @@ class InheritanceTests(GoalStoreCase):
         joined = "\n".join(panel.main.list_lines([g]))
         self.assertRegex(joined, r"(?m)^  ▾ Auth  \(2\)$")
         self.assertRegex(joined, r"(?m)^    .*  child$")
-        self.assertEqual(len(list(panel.rows_for([g], "Auth"))), len(rows))
+        filtered = list(panel.rows_for([g], "Auth"))
+        self.assertEqual(filtered, [r for r in rows if r[0] != "goal_more"])
+        self.assertEqual(panel.more_hidden(base[-1]), 2)
 
     def test_cached_goals_are_not_mutated(self):
         self.write("root")
@@ -885,13 +891,16 @@ class DenseTests(unittest.TestCase):
         inside = [self.sess(f"m{i}", 10 + i) for i in range(4)]
         gl = goal("g", "G", 1.0, [s.id for s in inside])
         g = self.group(loose + inside, [gl])
-        # 4 loose + 1 goal = 5 items: no project more row.
-        self.assertNotIn("more", self.ids(g))
+        gl.done = True
+        self.assertEqual(self.ids(g), ["more"])
+        self.assertEqual(list(panel.rows_for([g], ""))[-1][2], (5, False))
+        self.assertIn("G:g", self.ids(g, expanded={"/p": 1}))
         g = self.group(loose + inside + [self.sess("x", 500)], [gl])
-        # 6 items: oldest top-level item (the goal) hidden behind "more".
-        ids = self.ids(g)
+        ids = self.ids(g, expanded={"/p": 1})
         self.assertEqual(ids[-1], "more")
         self.assertNotIn("G:g", ids)
+        gl.done = False
+        self.assertIn("G:g", self.ids(g, expanded={"/p": 1}))
 
     def test_running_loose_pulled_past_project_limit(self):
         loose = [self.sess(f"l{i}", 1000 - i) for i in range(7)]
@@ -899,8 +908,8 @@ class DenseTests(unittest.TestCase):
         ids = self.ids(self.group(loose))
         self.assertIn("l6", ids)
         self.assertNotIn("l5", ids)
-        rows = list(panel.rows_for([self.group(loose)], ""))
-        self.assertEqual(rows[-1][2], (1, False))
+        rows = list(panel.rows_for([self.group(loose)], "", expanded={"/p": 1}))
+        self.assertEqual(rows[-1][2], (1, True))
 
     def test_goal_with_running_member_pulled_past_project_limit(self):
         loose = [self.sess(f"l{i}", 1000 - i) for i in range(6)]
@@ -915,21 +924,22 @@ class DenseTests(unittest.TestCase):
         m = [self.sess(f"m{i}", 100 - i) for i in range(5)]
         gl = goal("g", "G", 1.0, [s.id for s in m])
         g = self.group(m, [gl])
+        self.assertEqual(self.ids(g), ["G:g", "goal_more"])
         self.assertEqual(
-            self.ids(g), ["G:g", "m0", "m1", "m2", "goal_more"]
+            self.ids(g, expanded={"g": 1}), ["G:g", "m0", "m1", "m2", "goal_more"]
         )
-        rows = list(panel.rows_for([g], ""))
-        self.assertEqual(rows[-1][2], (gl, 2, False))
-        full = self.ids(g, expanded={"g": 1})
+        rows = list(panel.rows_for([g], "", expanded={"g": 1}))
+        self.assertEqual(rows[-1][2], (gl, 2, True))
+        full = self.ids(g, expanded={"g": 2})
         self.assertEqual(full, ["G:g", "m0", "m1", "m2", "m3", "m4", "goal_more"])
 
     def test_running_pulled_past_goal_limit_in_order(self):
         m = [self.sess(f"m{i}", 100 - i) for i in range(6)]
         m[4].status = "in_progress"
         gl = goal("g", "G", 1.0, [s.id for s in m])
-        ids = self.ids(self.group(m, [gl]))
+        ids = self.ids(self.group(m, [gl]), expanded={"g": 1})
         self.assertEqual(ids, ["G:g", "m0", "m1", "m2", "m4", "goal_more"])
-        rows = list(panel.rows_for([self.group(m, [gl])], ""))
+        rows = list(panel.rows_for([self.group(m, [gl])], "", expanded={"g": 1}))
         self.assertEqual(rows[-1][2][1], 2)
 
     def test_filter_ignores_both_limits_and_expands_goals(self):
@@ -966,10 +976,13 @@ class DenseTests(unittest.TestCase):
         m = [self.sess(f"m{i}", 100 - i) for i in range(5)]
         gl = goal("g", "G", 1.0, [s.id for s in m])
         g = self.group(m, [gl])
-        self.assertTrue(self.lines(g)[-1][0].strip().startswith("… 2 more"))
+        self.assertEqual(self.lines(g)[-1][0].strip(), "… 5 more")
         items = list(panel.rows_for([g], "", expanded={"g": 1}))
+        partial = panel.build_lines(items, 30, set(), "")[0]
+        self.assertEqual(partial[-1][0].strip(), "… show less  2 more")
+        items = list(panel.rows_for([g], "", expanded={"g": 2}))
         full = panel.build_lines(items, 30, set(), "")[0]
-        self.assertTrue(full[-1][0].strip().startswith("… show fewer"))
+        self.assertEqual(full[-1][0].strip(), "… show less")
 
     def test_goal_more_key_and_cursor_follow(self):
         m = [self.sess(f"m{i}", 100 - i) for i in range(5)]
@@ -979,7 +992,8 @@ class DenseTests(unittest.TestCase):
         key = panel.row_key(rows[-1])
         self.assertEqual(key, ("goal_more", "g", "/p"))
         # Survives a re-sort that adds a newer loose session above.
-        g2 = self.group(m + [self.sess("n", 900)], [gl])
+        newer = self.sess("n", 900, running=True)
+        g2 = self.group(m + [newer], [gl])
         rows2 = list(panel.rows_for([g2], ""))
         self.assertEqual(rows2[panel.cursor_for_key(rows2, key)][0], "goal_more")
         # A session hidden behind the goal's more row lands on it.
@@ -996,8 +1010,8 @@ class DenseTests(unittest.TestCase):
         g = self.group(loose)
         base = panel.SESSION_LIMIT
         seen = []
-        payloads = {0: (95, False), 4: (0, True)}
-        for level in range(5):
+        payloads = {0: (100, False), 1: (95, True), 5: (0, True)}
+        for level in range(6):
             rows = list(panel.rows_for([g], "", expanded={"/p": level}))
             shown = [x.id for k, _, x in rows if k == "session"]
             seen.append(len(shown))
@@ -1007,15 +1021,15 @@ class DenseTests(unittest.TestCase):
             self.assertEqual(rows[-1][0], "more")
             if level in payloads:
                 self.assertEqual(rows[-1][2], payloads[level])
-        self.assertEqual(seen, [5, 15, 35, 75, 100])
+        self.assertEqual(seen, [0, 5, 15, 35, 75, 100])
 
     def test_goal_tiers_double_from_the_goal_limit(self):
         members = [self.sess(f"m{i}", 100 - i) for i in range(10)]
         gl = goal("g", "G", 1.0, [s.id for s in members])
         g = self.group(members, [gl])
         base = panel.GOAL_SESSION_LIMIT
-        payloads = {0: (gl, 7, False), 2: (gl, 0, True)}
-        for level in range(3):
+        payloads = {0: (gl, 10, False), 1: (gl, 7, True), 3: (gl, 0, True)}
+        for level in range(4):
             rows = list(panel.rows_for([g], "", expanded={"g": level}))
             shown = [x.id for k, _, x in rows if k == "session"]
             self.assertEqual(
@@ -1025,29 +1039,29 @@ class DenseTests(unittest.TestCase):
             if level in payloads:
                 self.assertEqual(rows[-1][2], payloads[level])
 
-    def test_more_row_persists_as_show_fewer_when_all_are_shown(self):
+    def test_more_row_persists_as_show_less_when_all_are_shown(self):
         loose = [self.sess(f"l{i}", 1000 - i) for i in range(10)]
         g = self.group(loose)
         rows = list(panel.rows_for([g], "", expanded={"/p": 2}))
         self.assertEqual(rows[-1][0], "more")
         self.assertEqual(rows[-1][2], (0, True))
         lines, _, _ = panel.build_lines(rows, 40, set(), "")
-        self.assertEqual(lines[-1][0].strip(), "… show fewer")
+        self.assertEqual(lines[-1][0].strip(), "… show less")
 
     def test_no_more_row_at_the_base_tier_when_nothing_is_hidden(self):
         loose = [self.sess(f"l{i}", 1000 - i) for i in range(7)]
-        loose[5].status = "in_progress"
-        loose[6].status = "in_progress"
+        for s in loose:
+            s.status = "in_progress"
         g = self.group(loose)
         rows = list(panel.rows_for([g], ""))
         self.assertEqual(
             [r[0] for r in rows], ["group"] + ["session"] * 7
         )
-        # A raised tier still offers `show fewer` and can step back down.
+        # A raised tier still offers `show less` and can step back down.
         rows = list(panel.rows_for([g], "", expanded={"/p": 1}))
         self.assertEqual(rows[-1][2], (0, True))
         lines, _, _ = panel.build_lines(rows, 40, set(), "")
-        self.assertEqual(lines[-1][0].strip(), "… show fewer")
+        self.assertEqual(lines[-1][0].strip(), "… show less")
 
     def test_running_session_is_pulled_through_the_current_tier(self):
         loose = [self.sess(f"l{i}", 1000 - i) for i in range(40)]
@@ -1055,15 +1069,15 @@ class DenseTests(unittest.TestCase):
         g = self.group(loose)
         rows0 = list(panel.rows_for([g], ""))
         shown0 = [x.id for k, _, x in rows0 if k == "session"]
-        self.assertEqual(len(shown0), panel.SESSION_LIMIT + 1)
+        self.assertEqual(len(shown0), 1)
         self.assertIn("l20", shown0)
         rows1 = list(panel.rows_for([g], "", expanded={"/p": 1}))
         shown1 = [x.id for k, _, x in rows1 if k == "session"]
         self.assertEqual(len(shown1), panel.tier_cap(panel.SESSION_LIMIT, 1) + 1)
-        self.assertIn("l14", shown1)
+        self.assertIn("l4", shown1)
         self.assertIn("l20", shown1)
-        self.assertNotIn("l15", shown1)
-        self.assertEqual(rows1[-1][2], (len(loose) - len(shown1), False))
+        self.assertNotIn("l5", shown1)
+        self.assertEqual(rows1[-1][2], (len(loose) - len(shown1), True))
 
     def test_tier_cursor_landing(self):
         loose = [self.sess(f"l{i}", 1000 - i) for i in range(10)]
@@ -1076,7 +1090,7 @@ class DenseTests(unittest.TestCase):
         panel.tier_up(tiers, "/p")
         after = list(panel.rows_for([g], "", expanded=tiers))
         added = panel.first_added_key(before, after, more_index)
-        self.assertEqual(added, ("session", "l5", "/p"))
+        self.assertEqual(added, ("session", "l0", "/p"))
         self.assertEqual(panel.cursor_for_key(after, added), more_index)
         panel.tier_down(tiers, "/p")
         hidden = list(panel.rows_for([g], "", expanded=tiers))
@@ -1259,6 +1273,8 @@ class SliceRowTests(unittest.TestCase):
             session("a2", "/p", 50.0),
             session("b1", "/p", 200.0),
         ]
+        for s in sessions:
+            s.status = "needs_input"
         g = panel.Group("/p", sorted(sessions, key=lambda s: -s.last_ts))
         g.goals = [
             node("g1", "GoalName", 1.0, ["d1"]),
@@ -1272,6 +1288,70 @@ class SliceRowTests(unittest.TestCase):
 
     def kinds(self, g, flt="", **kw):
         return [(k, getattr(x, "id", None)) for k, _, x in self.rows(g, flt, **kw)]
+
+    def test_done_ancestors_need_activity_not_an_open_slice(self):
+        s = session("x", "/p", 30)
+        s.last_error = True
+        s.status = "done"
+        parent = node("g", "Goal", 1, done=True)
+        child = node("s", "Slice", 2, ["x"], "g", done=True)
+        sibling = node("other", "Other", 3, parent="g")
+        g = panel.Group("/p", [s], goals=[parent, child, sibling])
+        self.assertEqual(self.kinds(g), [("group", None), ("more", None)])
+        self.assertEqual(self.rows(g)[-1][2], (1, False))
+
+        parent.done = False
+        self.assertEqual(self.kinds(g), [
+            ("group", None), ("goal", "g"), ("slice", "other"),
+            ("goal_more", None),
+        ])
+        parent.done = True
+        for status, mark in (("in_progress", "●"), ("needs_input", "◐"),
+                             ("error", "✗")):
+            s.status = status
+            self.assertEqual(self.kinds(g), [
+                ("group", None), ("goal", "g"), ("slice", "other"),
+                ("slice", "s"), ("session", "x"),
+            ])
+            for closed in (child, parent):
+                closed.collapsed = True
+                rows = self.rows(g)
+                self.assertIs(rows[-1][2], closed)
+                lines, _, _ = panel.build_lines(rows, 40, set(), "")
+                self.assertIn(mark + " ✓", lines[-1][0])
+                closed.collapsed = False
+
+    def test_inactive_budget_and_refresh_keep_interleaved_recency(self):
+        for key, base in (("/p", 5), ("g", 3), ("s", 3)):
+            members = [session(str(i), "/p", 100 - i) for i in range(30)]
+            g = panel.Group("/p", members)
+            if key != "/p":
+                filed = [s.id for s in members]
+                if key == "g":
+                    g.goals = [node("g", "Goal", 1, filed)]
+                else:
+                    g.goals = [node("g", "Goal", 1),
+                               node("s", "Slice", 2, filed, parent="g")]
+            for i, status in ((0, "error"), (2, "needs_input"), (25, "in_progress")):
+                members[i].status = status
+            tiers = {}
+            active = {0, 2, 25}
+            inactive = [i for i in range(30) if i not in active]
+            for level, budget in enumerate((0, base, base * 3, base * 7)):
+                tiers[key] = level
+                rows = self.rows(g, expanded=tiers)
+                expected = sorted(active.union(inactive[:budget]))
+                self.assertEqual([int(x.id) for k, _, x in rows if k == "session"],
+                                 expected, (key, level))
+                idx = panel.more_row_index(rows, key)
+                self.assertEqual(panel.more_hidden(rows[idx]), 30 - len(expected))
+            tiers[key] = 1
+            members[25].status = "idle"
+            members[24].status = "error"
+            rows = self.rows(g, expanded=tiers)
+            self.assertEqual([x.id for k, _, x in rows if k == "session"],
+                             [str(i) for i in range(base + 2)] + ["24"])
+            self.assertEqual(tiers, {key: 1})
 
     def test_nesting_project_goal_slice_session(self):
         g = self.group()
@@ -1318,12 +1398,17 @@ class SliceRowTests(unittest.TestCase):
         ]
         g.sessions.extend([session("d", "/p", 10.0),
                            session("x", "/p", 11.0)])
+        self.assertEqual(self.rows(g)[-1][2], (4, False))
+        g.goals[0].done = True
+        self.assertEqual(self.rows(g)[-1][2], (5, False))
+        rows = self.rows(g, expanded={"/p": 1, "g": 1, "s": 1})
         self.assertEqual(
-            [k for k, _ in self.kinds(g)],
+            [k for k, _, _ in rows],
             ["group", "session", "session", "session", "session",
-             "goal", "slice", "session", "session"],
+             "goal", "slice", "session", "slice_more", "session",
+             "goal_more", "more"],
         )
-        self.assertNotIn("more", [k for k, _ in self.kinds(g)])
+        self.assertEqual(rows[-1][2], (0, True))
 
     def test_goal_children_tier_from_three_and_slice_sessions_separately(self):
         sessions = [session(f"c{i}", "/p", 100.0 - i) for i in range(2)]
@@ -1336,23 +1421,26 @@ class SliceRowTests(unittest.TestCase):
         g.goals = [node("g", "Goal", 1.0, ["c0", "c1"])] + slices
         base = self.kinds(g)
         self.assertEqual(base[-1], ("goal_more", None))
-        self.assertNotIn(("slice", "s2"), base)  # 5 children, 3 shown
-        expanded = self.kinds(g, expanded={"g": 1})
-        self.assertIn(("slice", "s2"), expanded)
-        rows_expanded = self.rows(g, expanded={"g": 1})
-        more = next(r for r in rows_expanded if r[0] == "goal_more")
-        self.assertEqual(more[2][1:], (0, True))
-        # Slice s0 has two sessions: no slice_more yet; add a third.
+        self.assertIn(("slice", "s2"), base)
+        self.assertNotIn(("session", "c0"), base)
+        for child in slices:
+            child.done = True
+        self.assertNotIn(("slice", "s2"), self.kinds(g))
+        first = self.rows(g, expanded={"g": 1})
+        self.assertEqual(first[-1][2][1:], (2, True))
+        self.assertEqual([r[2].id for r in first if r[0] == "slice"], ["s0"])
+        self.assertIn(("slice", "s2"), self.kinds(g, expanded={"g": 2}))
+        # Each slice has its own budget, independent of the parent's.
         g.goals[1].sessions.extend(["x00b", "x00c"])
         g.sessions.extend([session("x00b", "/p", 1.0),
                            session("x00c", "/p", 0.5)])
-        rows = self.kinds(g, expanded={"g": 1, "s0": 0})
-        self.assertIn(("slice_more", None), rows)
-        full = self.kinds(g, expanded={"g": 1, "s0": 1})
-        self.assertIn(("slice", "s2"), full)
-        full_rows = self.rows(g, expanded={"g": 1, "s0": 1})
+        rows = self.rows(g, expanded={"g": 2, "s0": 1})
+        more = next(r for r in rows if r[0] == "slice_more")
+        self.assertEqual(more[2][1:], (1, True))
+        full_rows = self.rows(g, expanded={"g": 2, "s0": 2})
+        self.assertIn("s2", [r[2].id for r in full_rows if r[0] == "slice"])
         more = next(r for r in full_rows if r[0] == "slice_more")
-        self.assertEqual(more[2][1:], (0, True))  # stays as show fewer
+        self.assertEqual(more[2][1:], (0, True))
 
     def test_slice_session_limit_is_three(self):
         members = [session(f"m{i}", "/p", 100.0 - i) for i in range(5)]
@@ -1360,14 +1448,15 @@ class SliceRowTests(unittest.TestCase):
         g.goals = [node("g", "Goal", 1.0),
                    node("s", "Slice", 2.0, [m.id for m in members],
                         parent="g")]
-        rows = self.rows(g)
+        self.assertEqual(self.rows(g)[-1][2], (g.goals[1], 5, False))
+        rows = self.rows(g, expanded={"s": 1})
         self.assertEqual(
             [k for k, _, _ in rows],
             ["group", "goal", "slice", "session", "session", "session",
              "slice_more"],
         )
-        self.assertEqual(rows[-1][2], (g.goals[1], 2, False))
-        full = self.rows(g, expanded={"s": 1})
+        self.assertEqual(rows[-1][2], (g.goals[1], 2, True))
+        full = self.rows(g, expanded={"s": 2})
         self.assertEqual(
             [x.id for k, _, x in full if k == "session"],
             [m.id for m in members],
@@ -1396,7 +1485,7 @@ class SliceRowTests(unittest.TestCase):
         g = self.group()
         a1 = next(s for s in g.sessions if s.id == "a1")
         a1.status = "done"
-        slice_rows = [x.id for k, _, x in self.rows(g) if k == "session"
+        slice_rows = [x.id for k, _, x in self.rows(g, expanded={"s1": 1}) if k == "session"
                       and x.id in {"a1", "a2"}]
         self.assertEqual(slice_rows, ["a2", "a1"])
 
@@ -1413,7 +1502,7 @@ class SliceRowTests(unittest.TestCase):
         panel.tier_up(tiers, "s")
         after = self.rows(g, expanded=tiers)
         added = panel.first_added_key(before, after, more_index)
-        self.assertEqual(added, ("session", "m3", "/p"))
+        self.assertEqual(added, ("session", "m0", "/p"))
         self.assertEqual(panel.cursor_for_key(after, added), more_index)
         panel.tier_down(tiers, "s")
         hidden = self.rows(g, expanded=tiers)
@@ -1463,7 +1552,8 @@ class SliceRowTests(unittest.TestCase):
         self.assertEqual(marks, {rollup.index("✗")})
 
     def roles(self, g):
-        lines, _, _ = panel.view.layout_lines(self.rows(g), 60, set(), "")
+        rows = self.rows(g, expanded={"s1": 1})
+        lines, _, _ = panel.view.layout_lines(rows, 60, set(), "")
         return {t.strip(): role for spans, _, _ in lines for t, role in spans}
 
     def test_colour_means_status(self):
@@ -1472,6 +1562,7 @@ class SliceRowTests(unittest.TestCase):
         for sid, status in (("l1", "in_progress"), ("d1", "needs_input"),
                             ("a1", "error"), ("a2", "done")):
             by_id[sid].status = status
+        by_id["b1"].status = "in_progress"
         roles = self.roles(g)
         self.assertEqual(roles["●"], "in_progress")
         self.assertEqual(roles["✗"], "error")

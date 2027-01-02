@@ -1154,7 +1154,7 @@ class DeleteSelectionTests(TrashCase):
         return panel.Group(cwd=cwd, sessions=sessions, goals=[])
 
     def drawn(self, groups, flt=""):
-        return list(panel.rows_for(groups, flt, set()))
+        return list(panel.rows_for(groups, flt, set(), {g.cwd: 1 for g in groups}))
 
     def delete(self, groups, rows, sid, cwd="/p"):
         row = next(r for r in rows if panel.row_key(r) == ("session", sid, cwd))
@@ -1223,6 +1223,7 @@ class DeleteSelectionTests(TrashCase):
         p = self.project("/p", ("a", "a"), ("b", "b"))
         app = panel.main.App(mock.Mock(), "%1")
         app.groups = [p]
+        app.expanded = {"/p": 1}
 
         def echo_cursor(_stdscr, _groups, _flt, cursor, _offset, *_args):
             return (cursor, 0, {})

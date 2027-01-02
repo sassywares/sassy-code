@@ -276,27 +276,33 @@ session id.
 
 ## Tiers
 
-A project, an expanded goal and an expanded slice each page their children with
-`SESSION_LIMIT` (5) top-level items per project, `GOAL_SESSION_LIMIT` (3)
-children per expanded goal (sessions and slices together) and
-`SLICE_SESSION_LIMIT` (3) sessions per expanded slice. The cap at level `L` is
-`base * (2**(L+1) - 1)` — 5, 15, 35, 75… at project level, 3, 9, 21… at goal
-and slice level. Levels live in an in-memory tier map keyed by container id;
-level 0 is the base. `]` expands a collapsed container at the base tier
-(resetting any stored level), otherwise reveals one tier; `[` hides one tier,
-then collapses at the base tier. Both move exactly one level per press and are
-no-ops under a filter, which ignores limits; clearing the filter restores the
-stored tiers. `tier_reveal()` advances past levels whose cap adds no row, so a
-press always lands on rows that appeared.
+At level 0 (adaptive), `rows_for()` keeps every project heading.
+`plan_goal()` propagates session activity up the tree before collapse:
+`in_progress`, `needs_input` and `error` count, never `idle` or `done`.
+`tier_page()` keeps those sessions, all open nodes and any done node holding
+such a session. An open slice does not itself qualify a done parent; once
+the parent is visible, the same rule applies to its children. Collapse still
+wins: the heading shows the worst descendant (`✗` > `●` > `◐`, plus `✓` for a
+done node) in its gutter. A collapsed project has the same rollup without age.
 
-A `more` row appears whenever something is hidden or the level is above zero,
-and carries `(hidden, all_shown)`: `… N more` until everything is shown, `… show
-fewer` after. Activating it reveals one tier on the former and hides one on the
-latter (`more_click_action()`). An in-progress session is never hidden: a goal
-or slice holding one counts as in progress at its parent level, and a collapsed
-container shows its rollup mark (worst descendant `✗` > `●` > `◐`, plus `✓`
-when the node is done) in the gutter, where a session shows its harness mark. A
-collapsed project shows the same mark there, with no age.
+`tier_cap(base, L) = base * (2**L - 1)` budgets **only inactive siblings**
+in existing done-last recency order. Projects count loose sessions and goals
+together (`SESSION_LIMIT`: 0, 5, 15, 35…); goals count sessions and slices
+together (`GOAL_SESSION_LIMIT`: 0, 3, 9, 21…); slices count sessions
+(`SLICE_SESSION_LIMIT`: 0, 3, 9, 21…). `App.expanded` stores positive levels
+by project cwd or node id, in memory only. Activity changes do not reset them.
+`]` reveals one tier or reopens at adaptive; `[` hides one or collapses at
+adaptive. Filters expand matches, skip tiers and disable tier stepping.
+A reveal from a heading or session lands on the first new row by identity:
+it can sort ahead of an adaptive item.
+
+A tier row ends in `(hidden, can_hide)`, with a node prepended below projects.
+It offers show less above level zero, then count-more if siblings are hidden,
+and disappears if neither applies. `App.tier_focus` pairs an action with its
+stable row key. Entry chooses the first action; activation and refresh keep
+the same action when available, else choose the remaining one. A disappearing
+row uses the usual cursor fallback. Arrows choose on this row; Enter or a
+click activates. Brackets and their letter aliases still step directly.
 
 ## Rows
 
@@ -305,15 +311,18 @@ collapsed project shows the same mark there, with no age.
 layout as plain text. The mark sits at `INDENT` columns per level and the name
 two after it. `fit_row()` shrinks a row: the name truncates to four columns, then
 the count, the age and the gutter mark go, except that a rollup outlives the
-name. The highlighted row is one reverse bar with no span colours.
+name. The highlight is a single reverse bar except on tier rows: only the
+chosen label is reversed. `tier_spans()` shortens both labels on one line.
 
 ## Mouse
 
 `main_curses()` enables `curses.ALL_MOUSE_EVENTS` and restores the previous mask
 on exit; the keyboard path never depends on it. `draw()` returns the screen-line
 → row/item map that `hit_test()` consults (`None` for a hint, gap or off-panel
-line), and `mouse_kind()` classifies an event as a wheel notch, press, release
-or click. A second click on the same session row inside `DOUBLE_CLICK_SECONDS`
+line). `HitMap.actions` records the painted cells of each tier label;
+`more_click_action()` ignores the gaps. `mouse_kind()` classifies an event
+as a wheel notch, press, release or click. A second click on the same session
+row inside `DOUBLE_CLICK_SECONDS`
 (0.4 s) presents; a drag left press survives the refresh tick until its press is
 older than `DRAG_EXPIRE_SECONDS` (30 s), a non-mouse key, or a box opens.
 

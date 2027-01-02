@@ -937,8 +937,11 @@ class BackgroundLifecycleTests(unittest.TestCase):
             self.tmux("send-keys", "-t", panel_pane, *args)
 
         self.assertTrue(
-            self.wait_until(lambda: "seed" in screen()), screen()
+            self.wait_until(lambda: "1 more" in screen()), screen()
         )
+        keys("]")
+        self.assertTrue(self.wait_until(lambda: "seed" in screen()), screen())
+        keys("Home")
         # `:goal create` lands the cursor on the new goal; `n` starts in it.
         keys(":")
         keys("-l", "goal create Phase work")
@@ -993,7 +996,9 @@ class BackgroundLifecycleTests(unittest.TestCase):
         self.assertIsNotNone(agent_pane(second_id), "no fake agent running")
 
         self.write_session(second_id, "toolUse", offset=-1)
-        rows = list(panel.rows_for(panel.load_groups(), ""))
+        rows = list(panel.rows_for(
+            panel.load_groups(), "", expanded={str(self.tmp): 1}
+        ))
         kinds = [(k, getattr(x, "id", None)) for k, _g, x in rows]
         at = kinds.index(("goal", panel.load_goals()[0][str(self.tmp)][0].id))
         self.assertEqual(
@@ -1040,8 +1045,11 @@ class BackgroundLifecycleTests(unittest.TestCase):
             self.tmux("send-keys", "-t", panel_pane, *args)
 
         self.assertTrue(
-            self.wait_until(lambda: "seed" in screen()), screen()
+            self.wait_until(lambda: "1 more" in screen()), screen()
         )
+        keys("]")
+        self.assertTrue(self.wait_until(lambda: "seed" in screen()), screen())
+        keys("Home")
         keys("-l", "n")
         self.assertTrue(
             self.wait_until(lambda: "New goal" in screen()), screen()
@@ -1113,7 +1121,12 @@ class BackgroundLifecycleTests(unittest.TestCase):
                         return p
             return self.wait_until(find)
 
+        self.assertTrue(
+            self.wait_until(lambda: "1 more" in screen()), screen()
+        )
+        keys("]")
         self.assertTrue(self.wait_until(lambda: "seed" in screen()), screen())
+        keys("Home")
         self.assertEqual(tagged(), set())
 
         # `n` on the project heading opens the box, preselected on Pi.
@@ -1216,6 +1229,8 @@ class BackgroundLifecycleTests(unittest.TestCase):
         keys("Down")  # onto the goal row, below the project heading
         keys("-l", "x")
         self.assertTrue(self.wait_until(lambda: flags_are(True, True)), screen())
+        self.assertTrue(self.wait_until(lambda: "1 more" in screen()), screen())
+        keys("Enter", "Up")  # reveal the done goal, then select it
         keys("-l", "x")
         self.assertTrue(
             self.wait_until(lambda: flags_are(False, False)), screen()

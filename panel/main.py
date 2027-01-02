@@ -55,6 +55,7 @@ class App:
         self.cursor = 0
         self.offset = 0
         self.selected = None  # row_key() of the highlighted row
+        self.tier_focus: tuple[tuple, str] | None = None
         self.presented = ""  # session the viewer was last asked to show
         self.collapsed: set[str] = set()
         self.expanded: dict[str, int] = {}
@@ -138,10 +139,27 @@ class App:
         # Re-derive the cursor from the selected row's identity, not its old
         # index: a session that starts working moves to the top of the list.
         unreadable = _goals.attach_goals(self.groups)
+        # A done action or external edit can also collapse a node.
+        if self.expanded:
+            for group in self.groups:
+                if group.cwd in self.collapsed:
+                    self.expanded.pop(group.cwd, None)
+                for node in group.goals:
+                    if node.collapsed:
+                        self.expanded.pop(node.id, None)
         rows = list(
             _rows.rows_for(self.groups, self.flt, self.collapsed, self.expanded)
         )
         self.cursor = _mouse.cursor_for_key(rows, self.selected)
+        row = _view.highlighted_row(rows, self.cursor)
+        actions = _rows.tier_actions(row)
+        if actions:
+            key = _rows.row_key(row)
+            previous = self.tier_focus
+            if not previous or previous[0] != key or previous[1] not in actions:
+                self.tier_focus = (key, actions[0])
+        else:
+            self.tier_focus = None
         footer = (
             f" moving {self.drag[2].title}… " if self.drag is not None
             else self.message
@@ -158,6 +176,7 @@ class App:
         result = _view.draw(
             self.stdscr, self.groups, self.flt, self.cursor, self.offset,
             self.collapsed, footer, self.expanded, notice,
+            self.tier_focus[1] if self.tier_focus else None,
         )
         hits = {}
         if isinstance(result, tuple) and len(result) >= 3:
@@ -298,10 +317,9 @@ class App:
 
         *action* is "show" (`]`: expand a collapsed container, else reveal one
         tier), "hide" (`[`: hide one tier, or collapse at the base tier), or
-        "toggle" (Enter/click: flip a container, and on a `more` row reveal
-        `… N more` or hide `… show fewer`). A session row acts on the container
-        that holds it. Returns the row key to land on, or None when the row had
-        nothing to show or hide.
+        "toggle" (Enter/click: flip a container or activate the focused
+        control). A session row acts on its container. Returns the row key
+        to land on, or None when the row had nothing to show or hide.
         """
         kind, g, s = row
         if self.flt and action in ("show", "hide"):
@@ -336,22 +354,9 @@ class App:
             else:
                 self.fold_goal(g, container, value)
 
-        if on_more:
-            if action == "toggle":
-                action = "hide" if s[-1] else "show"
-            if action == "show":
-                return _rows.tier_reveal(
-                    self.rows, self.groups, self.flt, self.collapsed,
-                    self.expanded, key, _rows.row_key(row),
-                )
-            if folded:
-                return None  # already collapsed
-            if _rows.tier_level(self.expanded, key) == 0:
-                set_fold(True)  # the base tier's `[` collapses the container
-                return container_row
-            return _rows.tier_hide(
-                self.groups, self.flt, self.collapsed, self.expanded, key,
-                container_row,
+        if on_more and action == "toggle":
+            action = (
+                self.tier_focus[1] if self.tier_focus else _rows.tier_actions(row)[0]
             )
         if action == "toggle":
             if folded:
@@ -365,7 +370,7 @@ class App:
                 return container_row
             return _rows.tier_reveal(
                 self.rows, self.groups, self.flt, self.collapsed,
-                self.expanded, key, container_row,
+                self.expanded, key, _rows.row_key(row) if on_more else container_row,
             )
         if folded:
             return None  # already collapsed
@@ -447,10 +452,10 @@ class App:
                 elif action == "toggle":
                     self.selected = self.set_tier(hit, "toggle") or self.selected
                 elif action == "tier":
-                    self.selected = (
-                        self.set_tier(hit, _mouse.more_click_action(hit))
-                        or self.selected
-                    )
+                    choice = _mouse.more_click_action(hits, _mx, my)
+                    if choice:
+                        self.tier_focus = (_rows.row_key(hit), choice)
+                        self.selected = self.set_tier(hit, choice) or self.selected
                 else:
                     self.selected = _rows.row_key(hit)
                 return True
@@ -641,6 +646,13 @@ class App:
                 self.presented = _state._read_state()
                 # Falls through: like the original, `n` lands on the row that
                 # was highlighted when the key arrived.
+        elif ch in (curses.KEY_LEFT, curses.KEY_RIGHT) and (
+            actions := _rows.tier_actions(row)
+        ):
+            choice = actions[0] if ch == curses.KEY_LEFT else actions[-1]
+            self.selected = _rows.row_key(row)
+            self.tier_focus = (self.selected, choice)
+            return True
         elif ch in (ord("["), curses.KEY_LEFT, ord("h")):
             if row:
                 self.selected = self.set_tier(row, "hide") or self.selected

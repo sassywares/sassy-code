@@ -35,7 +35,7 @@ ROWS: tuple[Row, ...] = (
     ),
     Row(
         "List", "[ ]",
-        "hide or show one tier, or collapse a container",
+        "step tiers or collapse/expand; ← → choose on a tier row",
         also="h l ← →",
     ),
     Row("List", "/", "filter sessions, goals and slices"),
@@ -88,8 +88,9 @@ ROWS: tuple[Row, ...] = (
         "delete the goal or slice and its sessions to the trash",
         "D delete", False,
     ),
+    Row("More/less", "← →", "choose show less or more", "←/→ choose", False),
     Row(
-        "More/less", "⏎", "reveal the next tier, or hide one", "⏎ more",
+        "More/less", "⏎", "activate the highlighted tier action", "⏎ more",
         False,
     ),
     Row("Trash", "t", "open the trash"),
@@ -149,6 +150,7 @@ ROWS: tuple[Row, ...] = (
         "Mouse", "click",
         "select a session or toggle a project, goal or slice",
     ),
+    Row("Mouse", "click a tier action", "show less or reveal the next tier"),
     Row("Mouse", "double-click", "present a session"),
     Row("Mouse", "wheel", "move the highlight one row"),
     Row(
@@ -193,12 +195,8 @@ def footer_for_scope(scope: str | None) -> tuple[str, ...]:
     return tuple(r.footer for r in ROWS if r.scope == scope and r.footer)
 
 
-def footer_items(row: tuple | None) -> tuple[str, ...]:
-    """The exact footer hints for the highlighted row's scope (D14).
-
-    A done session, goal or slice shows `x undo`; a `more` row that is fully
-    shown shows `⏎ less`. No global hint ever leaks into an entity footer.
-    """
+def footer_items(row: tuple | None, tier_action=None) -> tuple[str, ...]:
+    """Show only available actions, including the selected Enter direction."""
     scope = scope_for_row(row)
     items = footer_for_scope(scope)
     if row is None:
@@ -206,8 +204,12 @@ def footer_items(row: tuple | None) -> tuple[str, ...]:
     kind = row[0]
     if kind in ("session", "goal", "slice") and row[2].done:
         items = tuple("x undo" if i == "x done" else i for i in items)
-    if kind in ("more", "goal_more", "slice_more") and row[2][-1]:
-        items = tuple("⏎ less" if i == "⏎ more" else i for i in items)
+    if scope == "More/less":
+        hidden, can_hide = row[2][-2:]
+        if not (hidden and can_hide):
+            items = tuple(i for i in items if i != "←/→ choose")
+        if can_hide and (not hidden or tier_action != "show"):
+            items = tuple("⏎ less" if i == "⏎ more" else i for i in items)
     return items
 
 

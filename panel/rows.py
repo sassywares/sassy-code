@@ -1,9 +1,8 @@
-"""List rows: recency ordering, group names, tiers and both limits.
+"""List rows: recency ordering, group names and adaptive tiers.
 
-A project, an expanded goal and an expanded slice each page their children with
-the same ladder: the base limit, then caps of `base * (2**(level+1) - 1)`. The
-tier map is in-memory; a `more` row carries the hidden count and whether
-everything is shown, and an in-progress session is never hidden at any level.
+Each container shows adaptive entries and a cumulative budget of inactive
+siblings in the same recency order. A tier row ends in (hidden, can_hide);
+goals and slices prepend their node.
 Rows keep a stable `row_key()` so selection survives a re-sort.
 """
 from __future__ import annotations
@@ -172,13 +171,13 @@ def canonical_group_names(
 
 
 def tier_level(tiers: dict[str, int] | None, key: str) -> int:
-    """Current tier level for a container; 0 is the base limit."""
+    """Current tier level for a container; 0 is adaptive."""
     return max(0, (tiers or {}).get(key, 0))
 
 
 def tier_cap(base: int, level: int) -> int:
-    """Items shown at *level*: the base, then doubling steps from there."""
-    return base * (2 ** (max(0, level) + 1) - 1)
+    """Inactive sibling budget: none, then the base, then doubling steps."""
+    return base * (2 ** max(0, level) - 1)
 
 
 def tier_up(tiers: dict[str, int], key: str) -> int:
@@ -211,18 +210,31 @@ def more_row_index(rows: list[tuple], key: str) -> int | None:
 
 def more_hidden(row: tuple) -> int:
     """Hidden count carried by a `more`, `goal_more` or `slice_more` row."""
-    return row[2][0] if row[0] == "more" else row[2][1]
+    return row[2][-2]
+
+
+def tier_actions(row: tuple | None) -> tuple[str, ...]:
+    """Available actions, in display and keyboard order."""
+    if not row or row[0] not in ("more", "goal_more", "slice_more"):
+        return ()
+    hidden, can_hide = row[2][-2:]
+    return (("hide",) if can_hide else ()) + (("show",) if hidden else ())
 
 
 def first_added_key(
     before: list[tuple], after: list[tuple], more_index: int
 ) -> tuple | None:
-    """Key of the first row a reveal added, which takes the old `more` slot."""
+    """Revealed rows can sort before adaptive ones, not just at the end."""
     if not 0 <= more_index < len(before):
         return None
     if before[more_index][0] not in ("more", "goal_more", "slice_more"):
         return None
-    return row_key(after[more_index]) if more_index < len(after) else None
+    existing = {row_key(row) for row in before}
+    for row in after:
+        key = row_key(row)
+        if key not in existing:
+            return key
+    return None
 
 
 def tier_reveal(
@@ -234,26 +246,14 @@ def tier_reveal(
     key: str,
     fallback: tuple,
 ) -> tuple | None:
-    """Reveal a level that actually adds rows; land on the first of them.
-
-    The stored level advances until the container's hidden count drops (or
-    nothing is hidden), so a tier whose cap adds no row -- several running
-    sessions already pulled through it -- is skipped rather than left behind.
-    Returns *fallback* when nothing took the old `more` slot, and None when
-    everything is already shown.
-    """
+    """Step once; retain a tier control, else land on the first new item."""
     index = more_row_index(rows, key)
     if index is None or more_hidden(rows[index]) == 0:
         return None
-    old_hidden = more_hidden(rows[index])
-    after = rows
-    while True:
-        tier_up(expanded, key)
-        after = list(rows_for(groups, flt, collapsed, expanded))
-        current = more_row_index(after, key)
-        hidden = 0 if current is None else more_hidden(after[current])
-        if hidden < old_hidden or current is None:
-            break
+    tier_up(expanded, key)
+    if fallback == row_key(rows[index]):
+        return fallback
+    after = list(rows_for(groups, flt, collapsed, expanded))
     return first_added_key(rows, after, index) or fallback
 
 
@@ -280,6 +280,7 @@ class GoalPlan:
     full: bool
     sessions: list[Session]
     children: list["GoalPlan"]
+    has_active_session: bool
 
 
 def plan_goal(
@@ -308,7 +309,10 @@ def plan_goal(
             children.append(plan)
     if not full and not sessions and not children:
         return None
-    return GoalPlan(goal, full, sessions, children)
+    active = any(map(adaptive_session, sessions)) or any(
+        child.has_active_session for child in children
+    )
+    return GoalPlan(goal, full, sessions, children, active)
 
 
 def rows_for(
@@ -321,17 +325,9 @@ def rows_for(
 ):
     """Yield (kind, group, payload) rows honoring filter, collapse and limits.
 
-    A project shows at most *limit* top-level items (a loose session, or a goal
-    counting as one), then more in doubling tiers from the base: 5, 15, 35, 75.
-    An expanded goal lists its direct sessions and slices the same way from
-    GOAL_SESSION_LIMIT; an expanded slice lists its sessions from
-    SLICE_SESSION_LIMIT. Each container gets its own `more` row whenever
-    something is hidden or its tier level is above zero; the payload carries
-    (hidden count, all shown). Those rows stay once expanded so the same row
-    shrinks the list again, and are absent at the base tier when nothing is
-    hidden. Running sessions are never hidden at any level, and a goal or slice
-    holding one counts as running. A filter shows every match and expands every
-    container; a collapsed project, goal or slice shows only its heading.
+    Each container budgets its own direct children. The project budget starts
+    at *limit* on the first reveal. A filter shows every match and expands every
+    container; otherwise a collapsed container shows only its heading.
     """
     collapsed = collapsed or set()
     expanded = expanded or {}
@@ -392,33 +388,19 @@ def rows_for(
                 children,
             )
         if not flt and (hidden > 0 or level > 0):
-            # Kept above the base tier so the same row shrinks the list.
-            yield ("more", g, (hidden, hidden == 0))
+            yield ("more", g, (hidden, level > 0))
 
 
-def is_running(s: Session) -> bool:
-    return s.status == "in_progress"
+def adaptive_session(session: Session) -> bool:
+    return session.status in ("in_progress", "needs_input", "error")
 
 
-def plan_running(plan: GoalPlan) -> bool:
-    return any(map(is_running, plan.sessions)) or any(
-        plan_running(child) for child in plan.children
-    )
-
-
-def entry_running(entry: tuple) -> bool:
-    """Whether a recency entry is, or holds, a running session."""
-    _, kind, item, extra = entry
+def adaptive_entry(entry: tuple) -> bool:
+    """Open children count for themselves, not for a done ancestor."""
+    _, kind, item, plan = entry
     if kind == "session":
-        return is_running(item)
-    if isinstance(extra, GoalPlan):
-        return plan_running(extra)
-    return any(map(is_running, extra or []))
-
-
-def limit_keep(items: list, limit: int, running) -> list:
-    """The first *limit* items plus any later one *running* says to keep."""
-    return [x for i, x in enumerate(items) if i < limit or running(x)]
+        return adaptive_session(item)
+    return not item.done or plan.has_active_session
 
 
 def tier_page(
@@ -428,15 +410,18 @@ def tier_page(
     expanded: dict[str, int],
     flt: str,
 ) -> tuple[list[tuple], int, int]:
-    """(shown entries, hidden count, tier level) for one container (D15).
-
-    A filter ignores the limits; otherwise the container's tier cap applies and
-    running entries are pulled through it.
-    """
+    """Keep adaptive entries and the first budgeted inactive siblings."""
     level = tier_level(expanded, key)
-    shown = entries if flt else limit_keep(
-        entries, tier_cap(base, level), entry_running
-    )
+    if flt:
+        return entries, 0, level
+    remaining = tier_cap(base, level)
+    shown = []
+    for entry in entries:
+        if not adaptive_entry(entry):
+            if not remaining:
+                continue
+            remaining -= 1
+        shown.append(entry)
     return shown, len(entries) - len(shown), level
 
 
@@ -474,8 +459,7 @@ def goal_child_rows(
             )
         )
     if not flt and (hidden > 0 or level > 0):
-        # Kept above the base tier so the same row shrinks the list.
-        out.append((more_kind, g, (plan.goal, hidden, hidden == 0)))
+        out.append((more_kind, g, (plan.goal, hidden, level > 0)))
     return out
 
 

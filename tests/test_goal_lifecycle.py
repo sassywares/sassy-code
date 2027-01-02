@@ -29,14 +29,14 @@ class LifecycleCase(GoalStoreCase):
 
     def row(self, groups, goal):
         return next(
-            r for r in panel.rows_for(groups, "")
+            r for r in panel.rows_for(groups, "", expanded={"/p": 2})
             if r[0] == "goal" and r[2].id == goal.id
         )
 
     def tops(self, groups):
         return [
             ("G:" + x.name if k == "goal" else x.id)
-            for k, _, x in panel.rows_for(groups, "", limit=99)
+            for k, _, x in panel.rows_for(groups, "", limit=99, expanded={"/p": 1})
             if k in ("goal", "session") and not (
                 k == "session" and x.id in panel.goal_member_ids(groups[0])
             )
@@ -143,8 +143,10 @@ class DoneTests(LifecycleCase):
         rows = list(panel.rows_for(groups, ""))
         self.assertNotIn("goal", [r[0] for r in rows])
         more = next(r for r in rows if r[0] == "more")
-        self.assertEqual(more[2], (2, False))  # 7 items, 5 shown
-        shown = list(panel.rows_for(groups, "", expanded={"/p": 1}))
+        self.assertEqual(more[2], (7, False))
+        first = list(panel.rows_for(groups, "", expanded={"/p": 1}))
+        self.assertEqual(first[-1][2], (2, True))
+        shown = list(panel.rows_for(groups, "", expanded={"/p": 2}))
         self.assertEqual(shown[-2][0], "goal")
 
     def test_done_goal_with_running_member_is_pulled_in(self):
@@ -164,7 +166,7 @@ class DoneTests(LifecycleCase):
         panel.done_goal(groups, self.row(groups, a))
         for w in (40, 30, 26):
             lines, _, _ = panel.build_lines(
-                list(panel.rows_for(groups, "")), w, set(), ""
+                list(panel.rows_for(groups, "", expanded={"/p": 1})), w, set(), ""
             )
             text = next(t for t, k, _ in lines if k == "goal")
             self.assertLessEqual(panel.display_width(text), w - 1)
@@ -289,7 +291,7 @@ class TierKeyTests(LoopCase):
         snapshots = []
 
         def draw(stdscr, groups, flt, cursor, offset, collapsed, message,
-                 expanded, notice):
+                 expanded, notice, tier_action):
             snapshots.append((cursor, set(collapsed), dict(expanded)))
             return cursor, offset
 
@@ -313,15 +315,13 @@ class TierKeyTests(LoopCase):
         )
         return groups
 
-    def test_enter_reveals_the_next_tier_and_lands_on_the_first_new_row(self):
+    def test_enter_reveals_the_next_tier_and_retains_control(self):
         groups = self.loose()
-        # snaps[0] is the base tier, snaps[1] the `more` row after G,
-        # snaps[2] the reveal and its landed cursor.
         snaps = self.keys(groups, [ord("G"), 10])
-        self.assertEqual(snaps[1], (6, set(), {}))
+        self.assertEqual(snaps[1], (1, set(), {}))
         self.assertEqual(snaps[2], (6, set(), {"/p": 1}))
         rows = list(panel.rows_for(groups, "", set(), {"/p": 1}))
-        self.assertEqual(rows[6][2].id, "l995.0")
+        self.assertEqual(rows[6][2], (5, True))
 
     def test_bracket_and_l_reveal_like_enter(self):
         for key in (10, ord("]"), ord("l")):
@@ -329,23 +329,23 @@ class TierKeyTests(LoopCase):
                 snaps = self.keys(self.loose(), [ord("G"), key])
                 self.assertEqual(snaps[2], (6, set(), {"/p": 1}), key)
 
-    def test_show_fewer_activation_hides_one_tier_and_lands_on_the_more_row(self):
-        # Enter/click activation and `[`/`h` all step back one tier (P1 fix).
+    def test_show_less_activation_hides_one_tier_and_keeps_the_row(self):
         for key in (10, ord("["), ord("h")):
             with self.subTest(key=key):
-                snaps = self.keys(self.loose(), [ord("G"), 10, ord("G"), key])
-                self.assertEqual(snaps[3], (11, set(), {"/p": 1}))
-                self.assertEqual(snaps[4], (6, set(), {}))
+                snaps = self.keys(self.loose(), [ord("G"), 10, 10, key])
+                self.assertEqual(snaps[3], (11, set(), {"/p": 2}))
+                self.assertEqual(snaps[4], (6, set(), {"/p": 1}))
 
-    def test_reveal_on_show_fewer_is_a_no_op(self):
+    def test_reveal_on_show_less_is_a_no_op(self):
         for key in (ord("]"), ord("l")):
             with self.subTest(key=key):
-                snaps = self.keys(self.loose(), [ord("G"), 10, ord("G"), key])
-                self.assertEqual(snaps[3], (11, set(), {"/p": 1}))
-                self.assertEqual(snaps[4], (11, set(), {"/p": 1}), key)
+                snaps = self.keys(self.loose(), [ord("G"), 10, 10, key])
+                self.assertEqual(snaps[3], (11, set(), {"/p": 2}))
+                self.assertEqual(snaps[4], (11, set(), {"/p": 2}), key)
 
     def test_session_row_bracket_collapses_its_goal(self):
         groups = self.goals()
+        groups[0].sessions[0].status = "in_progress"
         snaps = self.keys(groups, [ord("j"), ord("j"), ord("[")])
         self.assertEqual(snaps[2], (2, set(), {}))  # session row
         self.assertEqual(snaps[3], (1, set(), {}))  # goal row
@@ -353,6 +353,7 @@ class TierKeyTests(LoopCase):
 
     def test_h_on_a_session_row_collapses_its_goal(self):
         groups = self.goals()
+        groups[0].sessions[0].status = "in_progress"
         snaps = self.keys(groups, [ord("j"), ord("j"), ord("h")])
         self.assertEqual(snaps[2], (2, set(), {}))
         self.assertEqual(snaps[3], (1, set(), {}))
@@ -360,14 +361,16 @@ class TierKeyTests(LoopCase):
 
     def test_session_row_reveal_lands_on_the_first_new_row(self):
         groups = self.goals()
+        groups[0].sessions[0].status = "in_progress"
         goal_id = groups[0].goals[0].id
         snaps = self.keys(groups, [ord("j"), ord("j"), ord("l")])
         self.assertEqual(snaps[2], (2, set(), {}))  # session row
-        self.assertEqual(snaps[3], (5, set(), {goal_id: 1}))
+        self.assertEqual(snaps[3], (3, set(), {goal_id: 1}))
         self.assertFalse(groups[0].goals[0].collapsed)
 
     def test_session_row_collapses_and_expands_its_project(self):
         groups = self.loose()
+        groups[0].sessions[0].status = "in_progress"
         snaps = self.keys(groups, [ord("j"), ord("["), ord("]")])
         self.assertEqual(snaps[2], (0, {"/p"}, {}))
         self.assertEqual(snaps[3], (0, set(), {}))
@@ -375,11 +378,12 @@ class TierKeyTests(LoopCase):
     def test_goal_more_row_tiers_like_a_project(self):
         groups = self.goals()
         snaps = self.keys(groups, [ord("j"), ord("G"), 10])
-        self.assertEqual(snaps[2], (5, set(), {}))
+        self.assertEqual(snaps[2], (2, set(), {}))
         cursor, _, tiers = snaps[3]
         self.assertEqual(cursor, 5)
         rows = list(panel.rows_for(groups, "", set(), tiers))
-        self.assertEqual(rows[cursor][2].id, "m3")
+        self.assertEqual(rows[cursor][0], "goal_more")
+        self.assertEqual(panel.more_hidden(rows[cursor]), 2)
 
     def fresh_goals(self):
         """Empty the goal store so each level case starts from one goal."""
@@ -454,7 +458,7 @@ class TierKeyTests(LoopCase):
         # The hide that removed the last tier lands on the `more` row; `[`
         # there must fall through to collapsing the container it belongs to.
         for level in ("project", "goal", "slice"):
-            for key in (ord("["), ord("h"), curses.KEY_LEFT):
+            for key in (ord("["), ord("h")):
                 with self.subTest(level=level, key=key):
                     groups, _key, tier, index = self.level_case(level)
                     rows = self.rows(groups)
@@ -473,10 +477,7 @@ class TierKeyTests(LoopCase):
                         )
                         self.assertTrue(node.collapsed)
 
-    def test_reveal_skips_a_level_that_adds_nothing(self):
-        # 10 running sessions are pulled through the base cap, so 15 of 20
-        # are shown and the next cap (15) adds no row: `]` must land on the
-        # level that actually reveals the last five, not burn a phantom tier.
+    def test_active_rows_never_consume_a_reveal_or_displace_its_landing(self):
         groups, _ = self.make(
             names=(), loose_ts=tuple(1000.0 - i for i in range(20))
         )
@@ -484,24 +485,24 @@ class TierKeyTests(LoopCase):
             s.status = "in_progress"
         base = self.rows(groups)
         more = panel.more_row_index(base, "/p")
-        self.assertEqual(panel.more_hidden(base[more]), 5)
+        self.assertEqual(panel.more_hidden(base[more]), 10)
         level1 = self.rows(groups, {"/p": 1})
         self.assertEqual(
             panel.more_hidden(level1[panel.more_row_index(level1, "/p")]),
             5,
-        )  # the next tier reveals nothing
-        snaps = self.keys(groups, [ord("j")] * more + [ord("]")])
-        self.assertEqual(snaps[-1][2], {"/p": 2})
+        )
+        snaps = self.keys(groups, [ord("]")])
+        self.assertEqual(snaps[-1][2], {"/p": 1})
         shown = self.rows(groups, {"/p": 2})
         self.assertEqual(
             panel.more_hidden(shown[panel.more_row_index(shown, "/p")]), 0
         )
         base_ids = {r[2].id for r in base if r[0] == "session"}
         first_new = next(
-            r[2].id for r in shown
+            r[2].id for r in level1
             if r[0] == "session" and r[2].id not in base_ids
         )
-        self.assertEqual(shown[snaps[-1][0]][2].id, first_new)
+        self.assertEqual(level1[snaps[-1][0]][2].id, first_new)
 
     def test_hide_falls_back_to_the_container_when_the_more_row_goes(self):
         # With every session running the base tier hides nothing, so dropping
@@ -535,20 +536,21 @@ class TierKeyTests(LoopCase):
         snaps = []
 
         def draw(stdscr, groups, flt, cursor, offset, collapsed, message,
-                 expanded, notice):
+                 expanded, notice, tier_action):
             snaps.append((flt, dict(expanded)))
             return cursor, offset
 
-        with mock.patch.object(panel.actions, "prompt_line", return_value="l"):
+        with mock.patch.object(panel.actions, "prompt_line", side_effect=["l", ""]):
             with self.assertRaises(SystemExit):
                 self.run_loop(
                     groups,
-                    [ord("]"), ord("/"), ord("["), ord("]"), SystemExit],
+                    [ord("]"), ord("/"), ord("["), ord("]"), ord("/"), SystemExit],
                     draw,
                     mock.Mock(return_value=""),
                 )
         self.assertEqual(snaps[1][1], {"/p": 1})  # `]` raised the tier
         self.assertEqual(snaps[2][0], "l")  # the filter is active
+        self.assertEqual(snaps[-1][0], "")
         for _flt, tiers in snaps[2:]:
             self.assertEqual(tiers, {"/p": 1})
 
@@ -584,9 +586,9 @@ class TierKeyTests(LoopCase):
                 snaps = self.keys(
                     groups,
                     [ord("j")] * index
-                    + [ord("]"), ord("G"), ord("]")],
+                    + [ord("]"), ord("G"), ord("]"), ord("]")],
                 )
-                self.assertEqual(snaps[-1][2], {tier: 1})
+                self.assertEqual(snaps[-1][2], {tier: 2})
                 self.assertEqual(snaps[-1][1], set())
             with self.subTest(level=level, extreme="collapsed"):
                 groups, _key, tier, index = self.level_case(level)
@@ -596,7 +598,66 @@ class TierKeyTests(LoopCase):
                 self.assertEqual(snaps[-1][2], {})
                 self.assertEqual(snaps[-1][0], index)
 
-    def test_show_fewer_activation_hides_one_tier_at_each_level(self):
+    def test_arrows_step_directly_off_the_control_at_each_level(self):
+        for level in ("project", "goal", "slice"):
+            with self.subTest(level=level):
+                groups, _, tier, index = self.level_case(level)
+                snaps = self.keys(
+                    groups, [ord("j")] * index + [curses.KEY_RIGHT, curses.KEY_LEFT]
+                )
+                self.assertEqual(snaps[-2], (index + 1, set(), {tier: 1}))
+                self.assertEqual(snaps[-1], (index + 1, set(), {}))
+
+    def test_navigation_focus_refresh_and_reentry_at_each_level(self):
+        for level in ("project", "goal", "slice"):
+            with self.subTest(level=level):
+                groups, heading, tier, _ = self.level_case(level)
+                app = panel.main.App(mock.Mock(), "%1")
+                app.groups = groups
+                self.assertEqual(app.expanded, {})
+                with mock.patch.object(panel.view, "draw",
+                                       side_effect=lambda *a: (a[3], a[4])):
+                    app.draw()
+
+                    def press(key, action, depth):
+                        app.dispatch_key(key, {})
+                        app.draw()
+                        self.assertEqual(app.expanded, {tier: depth} if depth else {})
+                        self.assertEqual(app.tier_focus, (control, action))
+                        self.assertEqual(panel.row_key(app.rows[app.cursor]), control)
+
+                    control = panel.row_key(app.rows[-1])
+                    press(ord("G"), "show", 0)
+                    press(curses.KEY_LEFT, "show", 0)
+                    press(curses.KEY_RIGHT, "show", 0)
+                    press(10, "show", 1)
+                    press(curses.KEY_LEFT, "hide", 1)
+                    press(curses.KEY_RIGHT, "show", 1)
+                    app.dispatch_key(ord("k"), {})
+                    app.draw()
+                    self.assertIsNone(app.tier_focus)
+                    press(ord("j"), "hide", 1)
+                    press(curses.KEY_RIGHT, "show", 1)
+                    with mock.patch.object(panel.status, "load_groups",
+                                           return_value=groups), mock.patch.object(
+                        panel.panes, "refresh_hidden", return_value=([], "")
+                    ):
+                        app.refresh()
+                        app.draw()
+                        self.assertEqual(app.tier_focus, (control, "show"))
+                        for s in groups[0].sessions:
+                            s.status = "needs_input"
+                        app.refresh()
+                        app.draw()
+                        self.assertEqual(app.tier_focus, (control, "hide"))
+                        self.assertEqual(app.expanded, {tier: 1})
+                    app.dispatch_key(10, {})
+                    app.draw()
+                    self.assertIsNone(app.tier_focus)
+                    self.assertEqual(app.expanded, {})
+                    self.assertEqual(panel.row_key(app.rows[app.cursor]), heading)
+
+    def test_show_less_activation_hides_one_tier_at_each_level(self):
         for level in ("project", "goal", "slice"):
             with self.subTest(level=level):
                 groups, _key, tier, index = self.level_case(level)
@@ -734,6 +795,7 @@ class CtrlCTests(LoopCase):
 
     def test_ctrl_c_during_present_and_new_session_detaches(self):
         groups, _ = self.make(("A",), members={0: [("m", 100.0)]})
+        groups[0].sessions[0].status = "needs_input"
         for key, target in (
             (10, "present_session"), (ord("n"), "new_session"),
         ):
@@ -773,6 +835,7 @@ class CtrlCTests(LoopCase):
 
     def test_ctrl_c_inside_the_move_box_cancels_without_moving_or_detaching(self):
         groups, _ = self.make(("A",), members={0: [("m", 100.0)]})
+        groups[0].sessions[0].status = "needs_input"
         before = self.file.read_bytes()
         detach = mock.Mock(return_value="")
         move_row = mock.Mock()
@@ -823,7 +886,7 @@ class NewBoxLoopTests(LoopCase):
         snaps = []
 
         def snapshot(stdscr, groups, flt, cursor, offset, collapsed,
-                     message, expanded, notice=None):
+                     message, expanded, notice=None, tier_action=None):
             snaps.append((flt, set(collapsed)))
             return cursor, offset
 
@@ -951,13 +1014,15 @@ class SliceLifecycleTests(GoalStoreCase):
 
     def row(self, node_id: str):
         return next(
-            r for r in panel.rows_for(self.groups, "")
+            r for r in panel.rows_for(self.groups, "", expanded={"/p": 1})
             if r[0] in ("goal", "slice") and r[2].id == node_id
         )
 
     def kinds(self):
         return [(k, getattr(x, "id", None))
-                for k, _, x in panel.rows_for(self.groups, "")]
+                for k, _, x in panel.rows_for(
+                    self.groups, "", expanded={self.goal.id: 1}
+                )]
 
     def test_rename_prefill_leaves_the_name_blank(self):
         self.assertEqual(
@@ -1040,6 +1105,7 @@ class SliceLifecycleTests(GoalStoreCase):
             sid = f"x{n}"
             self.groups[0].sessions.append(session(sid, "/p", 300.0 + n))
             panel.file_session_in_goal("/p", node.id, sid)
+        panel.toggle_goal_done("/p", self.slice.id)
         panel.attach_goals(self.groups)
         rows = list(panel.rows_for(self.groups, ""))
         more = next(i for i, r in enumerate(rows) if r[0] == "goal_more")
